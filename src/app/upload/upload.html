@@ -1,0 +1,20 @@
+<p-toast/>
+
+<p-fileupload
+  (onSelect)="onSelect($event)"
+  (onRemove)="onRemove($event)"
+  (uploadHandler)="onRetry($event)"
+  [auto]="false"
+  [customUpload]="true"
+  [multiple]="true"
+  [pt]="fileUploadOptions()"
+  [showCancelButton]="false"
+  [uploadButtonProps]="retryButtonOptions()"
+  maxFileSize="100000000"
+  mode="advanced"
+  uploadLabel="Retry"
+>
+  <ng-template #empty>
+    <div>Drag and drop files to here to upload.</div>
+  </ng-template>
+</p-fileupload>

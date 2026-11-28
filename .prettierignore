@@ -1,0 +1,11 @@
+# Dependencies, generated output, and caches
+node_modules/
+.angular/
+coverage/
+dist/
+out-tsc/
+tmp/
+bazel-out/
+
+# Managed by npm
+package-lock.json

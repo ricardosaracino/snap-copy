@@ -1,0 +1,212 @@
+# SnapCopy
+
+This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.2.5.
+
+## Development server
+
+To start a local development server, run:
+
+```bash
+npm start
+```
+
+Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+
+## File API client
+
+`FilesApi` in `src/app/api/files-api.ts` implements the Snap Copy File API contract from
+`snap-copy-api/openapi.yaml`. Inject it into a component or service to use these operations:
+
+| Method                         | Result                                                                        |
+|--------------------------------|-------------------------------------------------------------------------------|
+| `uploadFile(uuid, file)`       | `Observable<UploadFileResponse>` containing the stored filename token         |
+| `listFiles(uuid)`              | `Observable<ListFilesResponse>` containing filename tokens, or an empty array |
+| `downloadFile(uuid, filename)` | `Observable<HttpResponse<Blob>>` containing file bytes and response headers   |
+
+For example, within an Angular injection context:
+
+```typescript
+import { inject } from '@angular/core';
+import { FilesApi } from './api/files-api';
+
+const filesApi = inject(FilesApi);
+filesApi.listFiles('your-group').subscribe(({ files }) => console.log(files));
+```
+
+Requests are sent when their Observables are subscribed to. Pass the same original, nonempty
+grouping identifier to every operation; it can be any string and does not have to be a UUID.
+The client URL-encodes it as one path segment. Pass filename tokens returned by upload or listing
+directly to `downloadFile`; do not decode or Base64URL-encode them again.
+
+Uploads accept a browser `File`, including an empty file, and preserve its original filename.
+The client sends the multipart field `file` and lets the browser supply the multipart boundary.
+Uploading the same filename to the same group replaces the stored file. Download responses retain
+`Content-Disposition` (including Unicode `filename*`) and `Content-Length`; the caller handles
+saving the Blob and choosing the attachment name.
+
+Errors propagate as Angular `HttpErrorResponse` values. Upload and listing error bodies follow
+the `ApiError` interface. Download errors can contain that JSON as a Blob because the request uses
+`responseType: 'blob'`; callers displaying an error message should read and parse that Blob.
+The client does not require authentication.
+
+### API base URL
+
+Set `API_BASE_URL` in the repository-root `.env` file or in your shell before starting or building.
+If `.env` does not exist, copy `.env.example` to `.env`. The default is:
+
+```dotenv
+API_BASE_URL=/api
+```
+
+Shell values take precedence over `.env`; if neither supplies a value, `/api` is used. An explicitly
+empty value uses the current origin's root endpoints. Trailing slashes are removed when constructing
+request URLs. The injectable `API_BASE_URL` token in `src/app/api/api-base-url.ts` can also be
+overridden in tests or application providers.
+
+`npm start`, `npm run build`, and `npm run watch` load the value through the local Node launcher and
+Angular's build-time `define` option. The URL becomes part of the browser JavaScript, so restart the
+development server or rebuild the application after changing it. Direct `ng` commands and unit
+tests use the `/api` default configured in `angular.json`; they do not read `.env` automatically.
+
+For example, build for a deployment with a reverse proxy mounted at `/files-api` from PowerShell:
+
+```powershell
+$env:API_BASE_URL = '/files-api'
+npm run build
+```
+
+For local development, run the API at `http://localhost:3000` and keep `API_BASE_URL=/api`.
+`proxy.conf.json` forwards `/api/**` from the Angular development server to that API and removes
+the `/api` prefix. If you change the local API mount or upstream address, update the proxy
+configuration and restart the development server.
+
+The API does not enable CORS. Production hosting must provide a same-origin API or reverse proxy;
+the Angular development proxy is not included in production builds. An absolute base URL is
+supported, but it must still satisfy the browser's same-origin/CORS requirements.
+
+Run the environment launcher's tests with:
+
+```bash
+npm run test:config
+```
+
+## Code scaffolding
+
+Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+
+```bash
+ng generate component component-name
+```
+
+For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+
+```bash
+ng generate --help
+```
+
+## Styling and components
+
+Tailwind CSS 4 and `@openng/optimus-ui-tailwindcss` are imported through `src/tailwind.css`, which
+Angular loads before `src/styles.scss`. Tailwind's default Preflight is enabled. Keep Tailwind
+configuration, such as `@theme` and `@utility`, in this CSS entry; use global and component SCSS
+files for Sass variables, mixins, and styles that utilities do not cover. Prefer Tailwind utilities
+directly in Angular templates for layout, spacing, typography, colors, and interaction states; put
+component host layout classes in the decorator's `host` metadata. Use complete utility names instead
+of constructing them with string concatenation.
+
+Optimus UI uses the Aura-derived preset in `src/app/theme.ts`, with fuchsia as the primary palette.
+The app stays dark through the `app-dark` class on the root HTML element. Optimus and Tailwind's
+`dark` variant use this same selector, and global styles set `color-scheme: dark` with background
+and text fallbacks for the initial render.
+
+Import individual standalone components, such as `Button` from `@openng/optimus-ui/button`, into the
+components that use them. The Tailwind extension exposes the theme's semantic colors through
+utilities such as `bg-primary` and `text-muted-color`.
+
+The shared CSS layer order is `theme, base, optimus, components, utilities`, allowing Tailwind
+utilities to override Optimus component styles. Unlayered custom SCSS takes precedence over layered
+styles. Keep the layer order in the Tailwind entry and Optimus provider aligned.
+
+See the [Optimus UI setup guide](https://optimus.openng.org/installation) and
+[Tailwind integration guide](https://optimus.openng.org/tailwind) for component usage and theming.
+
+## Building
+
+To build the project run:
+
+```bash
+npm run build
+```
+
+This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+
+## Running unit tests
+
+To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
+
+```bash
+npm test
+```
+
+## Linting
+
+Check TypeScript, external and inline Angular templates, Tailwind class correctness, and CSS/SCSS:
+
+```bash
+npm run lint
+```
+
+Run either linter separately:
+
+```bash
+npm run lint:app
+npm run lint:styles
+```
+
+Apply supported ESLint and Stylelint fixes:
+
+```bash
+npm run lint:fix
+```
+
+ESLint rules are configured in `eslint.config.js`, including template accessibility and Tailwind
+checks for conflicting or concatenated classes. Unknown-class checking is disabled so component
+SCSS classes remain valid. Stylelint uses `.stylelintrc.json` with recommended SCSS rules, support
+for Tailwind directives, and allowance for empty component stylesheets. Prettier handles formatting.
+
+## Formatting
+
+Format source, configuration, and documentation files with Prettier:
+
+```bash
+npm run format
+```
+
+Check formatting without changing files:
+
+```bash
+npm run format:check
+```
+
+Prettier inherits two-space indentation from `.editorconfig`. The `.prettierrc` configuration uses
+Angular CLI defaults: a 100-character print width, single quotes, and the Angular HTML parser. It
+also matches the editor's semicolons, brace spacing, and multiline trailing commas. Other defaults
+include LF line endings and preserved Markdown prose wrapping.
+
+Generated output, caches, and the npm lockfile are excluded through `.prettierignore`; Git ignore
+rules are also honored. Import sorting, import merging, and mandatory control-flow braces remain
+editor or manual conventions.
+
+## Running end-to-end tests
+
+For end-to-end (e2e) testing, run:
+
+```bash
+ng e2e
+```
+
+Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
+
+## Additional Resources
+
+For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.

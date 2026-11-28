@@ -1,0 +1,7 @@
+@layer theme, base, optimus, components, utilities;
+
+@import 'tailwindcss';
+@import '@openng/optimus-ui-tailwindcss';
+@import '@openng/icons/openng-icons.css' layer(components);
+
+@custom-variant dark (&:where(.app-dark, .app-dark *));

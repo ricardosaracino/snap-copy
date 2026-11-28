@@ -1,0 +1,142 @@
+# Agent instructions for SnapCopy
+
+These instructions apply throughout this repository. Follow the project configuration for formatting
+and the Angular guidance below when adding or changing application code.
+
+## Project conventions
+
+- This is an Angular 22 application using TypeScript 6, RxJS, SCSS, Tailwind CSS 4, and Optimus UI.
+- Use npm, as specified by `packageManager` in `package.json`, and keep `package-lock.json` consistent
+  with intentional dependency changes.
+- The application uses standalone components and `bootstrapApplication`.
+- Unit tests use the Angular CLI unit-test builder with Vitest and jsdom.
+- Keep related component files together: `<name>.ts`, `<name>.html`, `<name>.scss`, and `<name>.spec.ts`.
+  Follow the existing naming convention, such as `app.ts`, and the `app` component selector prefix.
+- Organize new application features under `src/app/` and keep code close to the feature that uses it.
+
+Key locations:
+
+- `src/main.ts`: application bootstrap.
+- `src/app/app.config.ts`: application-wide providers.
+- `src/app/app.routes.ts`: route definitions.
+- `src/app/theme.ts`: Aura-derived theme with the fuchsia primary palette.
+- `src/tailwind.css`: Tailwind and Optimus utilities, CSS layer order, and Tailwind configuration.
+- `src/styles.scss`: global styles; use component SCSS files for component-specific styles.
+- `public/`: static assets copied by the build.
+
+## Commands
+
+Run these commands from the repository root using the locally installed tooling.
+
+| Task                          | Command                     |
+|-------------------------------|-----------------------------|
+| Install locked dependencies   | `npm ci`                    |
+| Start the development server  | `npm start`                 |
+| Build for production          | `npm run build`             |
+| Watch a development build     | `npm run watch`             |
+| Run unit tests once           | `npm test -- --watch=false` |
+| Run all lint checks           | `npm run lint`              |
+| Lint TypeScript and templates | `npm run lint:app`          |
+| Lint CSS and SCSS             | `npm run lint:styles`       |
+| Apply supported lint fixes    | `npm run lint:fix`          |
+| Format project files          | `npm run format`            |
+| Check project formatting      | `npm run format:check`      |
+
+ESLint checks application and test TypeScript files, external and inline Angular templates,
+template accessibility, and Tailwind class correctness. Stylelint checks CSS and SCSS using
+recommended SCSS rules with support for Tailwind directives and empty stylesheets. Generated output
+and caches are ignored. End-to-end test tooling is currently unconfigured.
+
+Use `npm run format` for an intentional project-wide formatting pass. For focused changes, pass
+the changed file paths to `npx --no-install prettier --write`.
+
+## Formatting
+
+Use `.editorconfig` for shared editor settings, `.prettierrc` for formatting, `eslint.config.js`
+for TypeScript/template lint rules, and `.stylelintrc.json` for stylesheet lint rules. Prettier
+inherits indentation from `.editorconfig` and uses Angular CLI defaults.
+
+- Use UTF-8, two spaces for indentation, LF line endings, and a final newline.
+- Trim trailing whitespace in code. Preserve intentional trailing spaces in Markdown, where
+  `.editorconfig` disables trimming and sets no maximum line length.
+- Use semicolons in JavaScript and TypeScript, and single quotes for TypeScript strings.
+- Put spaces inside TypeScript named-import braces and object-literal braces.
+- Use trailing commas in multiline TypeScript constructs where supported by the syntax.
+- Merge compatible imports from the same module. Sort named import members and import module names;
+  preserve the execution order of side-effect imports.
+- Always use braces for TypeScript `if`, `else`, `for`, `while`, and `do...while` bodies.
+- Quote HTML attribute values and format HTML templates with Prettier's Angular parser.
+- Use Prettier's 100-character print-width target. It is a formatting target, not a hard line-length
+  limit. Preserve existing Markdown prose wrapping and meaningful hard line breaks.
+- Apply import sorting, import merging, and control-flow braces through the editor or manual
+  changes; Prettier and the recommended ESLint presets do not enforce these JetBrains-specific
+  `ij_*` settings in `.editorconfig`.
+- Limit formatting changes to files and code relevant to the task.
+
+## Styling
+
+- Prefer Tailwind utilities directly in templates for layout, spacing, typography, colors,
+  responsive styling, and interaction states. Put component host layout classes in `host` metadata.
+  Reserve SCSS for styles that utilities do not cover; avoid recreating utility-only layouts with
+  custom selectors or `@apply`.
+- Keep Tailwind imports and CSS configuration in `src/tailwind.css`, processed by the PostCSS
+  plugin configured in `.postcssrc.json`. Keep Sass variables, mixins, and custom styles in SCSS.
+- Use complete Tailwind class names in templates or TypeScript instead of string concatenation.
+  Component SCSS classes are supported; ESLint's Tailwind unknown-class check is disabled.
+- Optimus UI uses the Aura-derived fuchsia preset in `src/app/theme.ts`, configured with
+  `provideOptimus` in `src/app/app.config.ts`. Import standalone Optimus components only where used.
+- Keep the app dark through the `app-dark` root HTML class. Optimus's `darkModeSelector` and
+  Tailwind's `dark` variant use `.app-dark`; global styles provide dark initial-render fallbacks.
+- Keep the CSS layer order `theme, base, optimus, components, utilities` aligned between the
+  Tailwind entry and Optimus provider. Unlayered SCSS takes precedence over layered styles.
+- Use Prettier for formatting; the Tailwind ESLint rules check correctness.
+
+## Components and templates
+
+- Use standalone components. Angular 22 defaults to standalone components and OnPush change
+  detection, so omit redundant `standalone: true` and explicit OnPush declarations.
+- Keep components focused on one responsibility. Follow this project's separate HTML and SCSS file
+  convention, with template and style paths relative to the component TypeScript file.
+- Use `input()` and `output()` for component contracts, and `model()` when two-way binding is needed.
+- Use built-in `@if`, `@for`, and `@switch` control flow. Give `@for` a stable tracking key.
+- Keep templates simple; move complex transformations into TypeScript or computed signals.
+- Use direct class and style bindings. Import only the directives and pipes a template needs.
+- Declare host bindings and listeners in the decorator's `host` metadata.
+- Lazy-load feature routes when adding independently navigable features.
+- Use semantic HTML, labeled controls, keyboard interaction, visible focus, and appropriate contrast
+  and ARIA attributes. Check accessibility when changing interactive UI.
+- Use `NgOptimizedImage` for suitable static images; inline base64 images are unsupported.
+
+## State, services, and types
+
+- Prefer signals for local state and `computed()` for derived values. Keep transformations pure and
+  update state through `set()` or `update()` with new object or array values as needed.
+- Use RxJS for asynchronous streams. Prefer the async pipe in templates; use `takeUntilDestroyed()`
+  when a component or directive needs a manual subscription that outlives a single operation.
+- Use `inject()` for dependency injection and keep services focused. Prefer Angular 22's `@Service`
+  decorator for new application singleton services.
+- Prefer Signal Forms for new forms. Preserve existing form implementations unless the task calls
+  for migration; use Reactive Forms when Signal Forms do not fit the requirements.
+- Prefer type inference where the type is clear. Use explicit types at meaningful boundaries and
+  `unknown` with narrowing for uncertain values instead of `any`.
+- Preserve compiler checks. Treat stronger typing as a coding practice; changes to compiler options
+  should be part of the requested task.
+
+## Testing and workflow
+
+- Inspect the relevant code and current Git state before editing. Preserve existing staged,
+  unstaged, and untracked user changes.
+- Keep changes focused on the requested behavior and reuse existing dependencies and patterns.
+- Add or update colocated `.spec.ts` tests for meaningful behavior changes, using Vitest and Angular
+  TestBed where appropriate. Test observable behavior and relevant failure cases.
+- For application changes, run the relevant tests during development, then
+  `npm test -- --watch=false` and `npm run build` before handing off.
+- Run `npm run lint` when changing TypeScript, templates, stylesheets, or lint configuration.
+- Run `npm run format:check` before handing off.
+- For documentation-only changes, check the changed documents' formatting; application builds and
+  tests are unnecessary.
+- Check changed files against `.editorconfig` and review the final diff for unrelated edits or
+  generated artifacts. Report what changed, what was verified, and any checks that could not run.
+
+Reference: [Angular's official AI guidance](https://angular.dev/ai/develop-with-ai). Apply guidance that
+matches the Angular version installed in this repository and the project conventions above.

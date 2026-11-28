@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {copyFile, mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {basename, dirname, join, resolve} from 'node:path';
+import {afterEach, beforeEach, test} from 'node:test';
+
+let fixtureRoot;
+
+beforeEach(async () => {
+  fixtureRoot = await mkdtemp(join(tmpdir(), 'snap-copy-env-'));
+  await mkdir(join(fixtureRoot, 'scripts'));
+  await copyFile(
+    new URL('./ng-with-env.mjs', import.meta.url),
+    join(fixtureRoot, 'scripts', 'ng.mjs'),
+  );
+  const cliDirectory = join(fixtureRoot, 'node_modules', '@angular', 'cli', 'bin');
+  await mkdir(cliDirectory, {recursive: true});
+  await writeFile(
+    join(cliDirectory, 'ng.js'),
+    `process.stdout.write(JSON.stringify(process.argv.slice(2)));
+if (process.argv.includes('--fail')) {
+  process.exitCode = 17;
+}
+`,
+  );
+});
+
+afterEach(async () => {
+  assert.equal(dirname(resolve(fixtureRoot)), resolve(tmpdir()));
+  assert.ok(basename(fixtureRoot).startsWith('snap-copy-env-'));
+  await rm(fixtureRoot, {recursive: true, force: true});
+});
+
+function runCli(args = ['build'], apiBaseUrl) {
+  const env = {...process.env};
+  delete env.API_BASE_URL;
+  if (apiBaseUrl !== undefined) {
+    env.API_BASE_URL = apiBaseUrl;
+  }
+
+  return spawnSync(process.execPath, [join(fixtureRoot, 'scripts', 'ng.mjs'), ...args], {
+    cwd: fixtureRoot,
+    env,
+    encoding: 'utf8',
+  });
+}
+
+function cliArguments(result) {
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+test('uses /api when neither .env nor a shell variable supplies a URL', () => {
+  assert.deepEqual(cliArguments(runCli()), [
+    'build',
+    '--define',
+    '__SNAP_COPY_API_BASE_URL__="/api"',
+  ]);
+});
+
+test('loads the URL from .env and only defines the API setting for the browser', async () => {
+  await writeFile(
+    join(fixtureRoot, '.env'),
+    'API_BASE_URL="https://api.example.test/files"\nUNRELATED_VALUE=not-for-the-browser\n',
+  );
+
+  assert.deepEqual(cliArguments(runCli()), [
+    'build',
+    '--define',
+    '__SNAP_COPY_API_BASE_URL__="https://api.example.test/files"',
+  ]);
+});
+
+test('gives the shell variable precedence over .env', async () => {
+  await writeFile(join(fixtureRoot, '.env'), 'API_BASE_URL=/from-file\n');
+
+  assert.deepEqual(cliArguments(runCli(['build'], '/from-shell')), [
+    'build',
+    '--define',
+    '__SNAP_COPY_API_BASE_URL__="/from-shell"',
+  ]);
+});
+
+test('preserves an explicitly empty shell value for same-origin root endpoints', async () => {
+  await writeFile(join(fixtureRoot, '.env'), 'API_BASE_URL=/from-file\n');
+
+  assert.deepEqual(cliArguments(runCli(['build'], '')), [
+    'build',
+    '--define',
+    '__SNAP_COPY_API_BASE_URL__=""',
+  ]);
+});
+
+test('forwards serve arguments without shell expansion and quotes the define value', () => {
+  const apiBaseUrl = 'https://api.example.test/北/with spaces/"quotes"/$VALUE';
+  const args = cliArguments(runCli(['serve', '--port', '4300'], apiBaseUrl));
+
+  assert.deepEqual(args.slice(0, 4), ['serve', '--port', '4300', '--define']);
+  assert.equal(args.length, 5);
+  assert.equal(JSON.parse(args[4].slice('__SNAP_COPY_API_BASE_URL__='.length)), apiBaseUrl);
+});
+
+test('forwards watch and development configuration arguments', () => {
+  assert.deepEqual(cliArguments(runCli(['build', '--watch', '--configuration', 'development'])), [
+    'build',
+    '--watch',
+    '--configuration',
+    'development',
+    '--define',
+    '__SNAP_COPY_API_BASE_URL__="/api"',
+  ]);
+});
+
+test('preserves a failing CLI exit code', () => {
+  assert.equal(runCli(['build', '--fail']).status, 17);
+});
