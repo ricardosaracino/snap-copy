@@ -25,11 +25,14 @@
     "@angular/forms": "^22.2.0",
     "@angular/platform-browser": "^22.2.0",
     "@angular/router": "^22.2.0",
+    "@fontsource/open-sans": "^5.3.0",
     "@openng/icons": "^1.0.0",
     "@openng/optimus-ui": "^2.1.0",
     "@openng/optimus-ui-themes": "^2.1.0",
+    "angularx-qrcode": "^22.0.1",
     "rxjs": "~7.8.0",
-    "tslib": "^2.3.0"
+    "tslib": "^2.3.0",
+    "uuid": "^14.0.3"
   },
   "devDependencies": {
     "@angular/build": "^22.2.5",

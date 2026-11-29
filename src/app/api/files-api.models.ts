@@ -2,11 +2,20 @@
 export type EncodedFilename = string;
 
 export interface UploadFileResponse {
-  filename: EncodedFilename;
+  encFilename: EncodedFilename;
+  filename: string;
+}
+
+export interface FileListItem {
+  encFilename: EncodedFilename;
+  filename: string;
+  /** Current original file size in bytes, including zero for an empty file. */
+  size: number;
+  thumbnailUrl: string | null;
 }
 
 export interface ListFilesResponse {
-  files: EncodedFilename[];
+  files: FileListItem[];
 }
 
 export interface ApiError {

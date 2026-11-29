@@ -7,7 +7,7 @@ export const routes: Routes = [
     loadComponent: () => import('./upload/upload').then((module) => module.Upload),
   },
   {
-    path: ':uuid',
+    path: 'download/:uuid',
     pathMatch: 'full',
     loadComponent: () => import('./download/download').then((module) => module.Download),
   },

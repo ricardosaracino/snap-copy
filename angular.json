@@ -30,6 +30,8 @@
               "__SNAP_COPY_API_BASE_URL__": "\"/api\""
             },
             "assets": [
+              "src/favicon.ico",
+              "src/icon.png",
               {
                 "glob": "**/*",
                 "input": "public"

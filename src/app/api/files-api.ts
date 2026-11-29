@@ -1,6 +1,6 @@
 import { HttpClient, HttpEvent, HttpResponse } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { API_BASE_URL } from './api-base-url';
 import { EncodedFilename, ListFilesResponse, UploadFileResponse } from './files-api.models';
 
@@ -28,11 +28,33 @@ export class FilesApi {
   }
 
   /** Returns the file bytes and attachment headers. HTTP error bodies may also be Blobs. */
-  downloadFile(uuid: string, filename: EncodedFilename): Observable<HttpResponse<Blob>> {
-    return this.http.get(this.url('download', uuid, filename), {
+  downloadFile(uuid: string, encFilename: EncodedFilename): Observable<HttpResponse<Blob>> {
+    return this.http.get(this.url('download', uuid, encFilename), {
       observe: 'response',
       responseType: 'blob',
     });
+  }
+
+  /** Reports download progress and the final file bytes with attachment headers. */
+  downloadFileEvents(uuid: string, encFilename: EncodedFilename): Observable<HttpEvent<Blob>> {
+    return this.http.get(this.url('download', uuid, encFilename), {
+      observe: 'events',
+      responseType: 'blob',
+      reportDownloadProgress: true,
+    });
+  }
+
+  /** Returns thumbnail bytes and response headers. HTTP error bodies may also be Blobs. */
+  getThumbnail(uuid: string, encFilename: EncodedFilename): Observable<HttpResponse<Blob>> {
+    return this.http.get(this.url('thumbnail', uuid, encFilename), {
+      observe: 'response',
+      responseType: 'blob',
+    });
+  }
+
+  /** Emits undefined after deletion succeeds. Missing files, including repeat deletions, error. */
+  deleteFile(uuid: string, encFilename: EncodedFilename): Observable<void> {
+    return this.http.delete<void>(this.url('upload', uuid, encFilename)).pipe(map(() => undefined));
   }
 
   private url(...segments: string[]): string {

@@ -1,14 +1,15 @@
-import { HttpEventType, HttpResponse, HttpUploadProgressEvent } from '@angular/common/http';
+import { HttpErrorResponse, HttpEventType, HttpResponse, HttpUploadProgressEvent } from '@angular/common/http';
 import { computed, DestroyRef, inject, Signal, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, defer, filter, first, map, Observable, of, Subscriber, Subscription, tap } from 'rxjs';
+import { catchError, concatMap, defer, EMPTY, first, from, map, Observable, of, Subject, takeUntil, tap } from 'rxjs';
 import { FilesApi } from '../api/files-api';
 import { EncodedFilename, UploadFileResponse } from '../api/files-api.models';
 
 export interface UploadSuccess {
   readonly status: 'uploaded';
   readonly file: File;
-  readonly filename: EncodedFilename;
+  readonly encFilename: EncodedFilename;
+  readonly filename: string;
 }
 
 export interface UploadFailure {
@@ -21,6 +22,7 @@ export type UploadOutcome = UploadSuccess | UploadFailure;
 
 export interface UploadSignal {
   readonly uploading: Signal<boolean>;
+  readonly deleting: Signal<boolean>;
   readonly uploaded: Signal<boolean>;
   readonly progress: Signal<number>;
   readonly results: Signal<readonly UploadSuccess[]>;
@@ -28,27 +30,17 @@ export interface UploadSignal {
 
   upload(files: FileList | readonly File[]): Observable<UploadOutcome>;
 
+  deleteUploadedFile(file: File): Observable<void>;
+
   dismissFailure(file: File): void;
 }
 
 interface UploadState {
-  readonly pending: number;
+  readonly deleting: boolean;
   readonly destroyed: boolean;
   readonly transfers: readonly UploadTransfer[];
   readonly results: readonly UploadSuccess[];
   readonly failures: readonly UploadFailure[];
-}
-
-interface UploadBatch {
-  readonly subscriber: Subscriber<UploadOutcome>;
-  readonly jobs: Set<UploadJob>;
-}
-
-interface UploadJob {
-  readonly id: symbol;
-  readonly file: File;
-  readonly batch: UploadBatch;
-  readonly request: Subscription;
 }
 
 interface UploadTransfer {
@@ -58,235 +50,218 @@ interface UploadTransfer {
   readonly status: 'pending' | 'uploaded' | 'failed';
 }
 
-/** Create in a component injection context. Each upload subscription adds to the shared queue. */
+/** Create in a component injection context. Selections share one sequential upload queue. */
 export function uploadSignal(uuid: string): UploadSignal {
-
   const filesApi = inject(FilesApi);
   const destroyRef = inject(DestroyRef);
+  const queue = new Subject<Observable<unknown>>();
 
   const state = signal<UploadState>({
-    pending: 0,
+    deleting: false,
     destroyed: false,
     transfers: [],
     results: [],
     failures: [],
   });
 
-  const uploading = computed(() => state().pending > 0);
+  const uploading = computed(() =>
+    state().transfers.some((transfer) => transfer.status === 'pending'),
+  );
 
-  const batches = new Set<UploadBatch>();
-  const pendingFiles = new Set<File>();
-  const active = new Map<string, UploadJob>();
+  const deleting = computed(() => state().deleting);
 
-  let waiting: UploadJob[] = [];
-
-  let scheduling = false;
-  let destroyed = false;
-
-  function schedule(): void {
-
-    if (destroyed || scheduling) {
-      return;
-    }
-
-    scheduling = true;
-
-    try {
-      while (!destroyed && active.size < 3) {
-        // A filename is a storage path within the UUID. Serialize replacements of that path.
-        const index = waiting.findIndex((job) => !active.has(job.file.name));
-        if (index === -1) {
-          break;
-        }
-
-        const [job] = waiting.splice(index, 1);
-        active.set(job.file.name, job);
-        job.request.add(
-          defer(() => filesApi.uploadFileEvents(uuid, job.file))
-            .pipe(
-              tap((event) => {
-                if (event.type === HttpEventType.UploadProgress) {
-                  updateProgress(job, event);
-                }
-              }),
-              filter(
-                (event): event is HttpResponse<UploadFileResponse> =>
-                  event.type === HttpEventType.Response,
-              ),
-              first(),
-              map((response): UploadOutcome => {
-                if (!response.body) {
-                  throw new Error('The upload response has no body.');
-                }
-                return { status: 'uploaded', file: job.file, filename: response.body.filename };
-              }),
-              catchError((error: unknown) =>
-                of<UploadOutcome>({ status: 'failed', file: job.file, error }),
-              ),
-            )
-            .subscribe((outcome) => settle(job, outcome)),
-        );
-      }
-    } finally {
-      scheduling = false;
-    }
-  }
-
-  function updateProgress(job: UploadJob, event: HttpUploadProgressEvent): void {
-
-    if (destroyed || !job.batch.jobs.has(job)) {
-      return;
-    }
-
-    // Normalize multipart transfer progress to the original file's weight in the queue.
-    const total = event.total && event.total > 0 ? event.total : job.file.size;
-
-    const fraction = total > 0 ? Math.max(0, Math.min(1, event.loaded / total)) : 0;
-
-    state.update((current) => ({
-      ...current,
-      transfers: current.transfers.map((transfer) =>
-        transfer.id === job.id ? { ...transfer, fraction } : transfer,
-      ),
-    }));
-  }
-
-  function settle(job: UploadJob, outcome: UploadOutcome): void {
-
-    if (destroyed || !job.batch.jobs.delete(job)) {
-      return;
-    }
-
-    active.delete(job.file.name);
-
-    pendingFiles.delete(job.file);
-
-    state.update((current) => ({
-      ...current,
-      pending: pendingFiles.size,
-      transfers: current.transfers.map((transfer) =>
-        transfer.id === job.id
-          ? { ...transfer, fraction: outcome.status === 'uploaded' ? 1 : 0, status: outcome.status }
-          : transfer,
-      ),
-      results: outcome.status === 'uploaded' ? [...current.results, outcome] : current.results,
-      failures: outcome.status === 'failed' ? [...current.failures, outcome] : current.failures,
-    }));
-
-    job.batch.subscriber.next(outcome);
-
-    if (job.batch.jobs.size === 0) {
-      batches.delete(job.batch);
-      job.batch.subscriber.complete();
-    }
-
-    schedule();
-  }
-
-  function cancel(batch: UploadBatch): void {
-
-    batches.delete(batch);
-
-    if (batch.jobs.size === 0) {
-      return;
-    }
-
-    const jobs = [...batch.jobs];
-    const cancelledIds = new Set(jobs.map((job) => job.id));
-    const wasScheduling = scheduling;
-
-    scheduling = true;
-
-    try {
-
-      // Withdraw the entire batch before aborting requests, so cancellation cannot start its queue.
-      waiting = waiting.filter((job) => job.batch !== batch);
-      batch.jobs.clear();
-
-      for (const job of jobs) {
-        pendingFiles.delete(job.file);
-        if (active.get(job.file.name) === job) {
-          active.delete(job.file.name);
-        }
-      }
-
-      for (const job of jobs) {
-        job.request.unsubscribe();
-      }
-
-      state.update((current) => ({
-        ...current,
-        pending: pendingFiles.size,
-        transfers: current.transfers.filter((transfer) => !cancelledIds.has(transfer.id)),
-      }));
-    } finally {
-      scheduling = wasScheduling;
-    }
-
-    schedule();
-  }
-
+  // Clear state before cancellation completes the callers' subscriptions.
   destroyRef.onDestroy(() => {
-    destroyed = true;
-    state.update((current) => ({ ...current, destroyed: true, transfers: [] }));
-    for (const batch of [...batches]) {
-      cancel(batch);
-    }
+    state.update((current) => ({ ...current, destroyed: true, deleting: false, transfers: [] }));
   });
 
+  queue
+    .pipe(
+      concatMap((operation) => operation),
+      takeUntilDestroyed(destroyRef),
+    )
+    .subscribe();
+
+  function enqueue<T>(operation: Observable<T>, cleanup: () => void): Observable<T> {
+    return new Observable<T>((subscriber) => {
+      const cancelled = new Subject<void>();
+
+      subscriber.add(() => {
+        cleanup();
+        cancelled.next();
+        cancelled.complete();
+      });
+
+      queue.next(
+        defer(() => (subscriber.closed ? EMPTY : operation)).pipe(
+          takeUntil(cancelled),
+          tap({
+            next: (value) => subscriber.next(value),
+            error: (error: unknown) => subscriber.error(error),
+            complete: () => subscriber.complete(),
+          }),
+          // Errors belong to this caller; subsequent queued operations can still run.
+          catchError(() => EMPTY),
+        ),
+      );
+    });
+  }
+
+  function updateProgress(transfer: UploadTransfer, event: HttpUploadProgressEvent): void {
+    // Normalize multipart transfer progress to the original file's weight in the queue.
+    const total = event.total && event.total > 0 ? event.total : transfer.file.size;
+    const fraction = total > 0 ? Math.max(0, Math.min(1, event.loaded / total)) : 0;
+    state.update((current) => ({
+      ...current,
+      transfers: current.transfers.map((item) =>
+        item.id === transfer.id ? { ...item, fraction } : item,
+      ),
+    }));
+  }
+
+  function uploadFile(transfer: UploadTransfer): Observable<UploadOutcome> {
+    return defer(() => filesApi.uploadFileEvents(uuid, transfer.file)).pipe(
+      tap((event) => {
+        if (event.type === HttpEventType.UploadProgress) {
+          updateProgress(transfer, event);
+        }
+      }),
+      first(
+        (event): event is HttpResponse<UploadFileResponse> => event.type === HttpEventType.Response,
+      ),
+      map((response): UploadOutcome => {
+        if (!response.body) {
+          throw new Error('The upload response has no body.');
+        }
+        return {
+          status: 'uploaded',
+          file: transfer.file,
+          encFilename: response.body.encFilename,
+          filename: response.body.filename,
+        };
+      }),
+      catchError((error: unknown) =>
+        of<UploadOutcome>({ status: 'failed', file: transfer.file, error }),
+      ),
+      tap((outcome) => {
+        state.update((current) => ({
+          ...current,
+          transfers: current.transfers.map((item) =>
+            item.id === transfer.id
+              ? { ...item, fraction: outcome.status === 'uploaded' ? 1 : 0, status: outcome.status }
+              : item,
+          ),
+          results: outcome.status === 'uploaded' ? [...current.results, outcome] : current.results,
+          failures: outcome.status === 'failed' ? [...current.failures, outcome] : current.failures,
+        }));
+      }),
+    );
+  }
+
   function upload(files: FileList | readonly File[]): Observable<UploadOutcome> {
+
     const selection = Array.from(files);
 
-    return new Observable<UploadOutcome>((subscriber) => {
-      if (destroyed) {
-        subscriber.complete();
-        return;
+    return defer(() => {
+
+      const pending = new Set(
+        state()
+          .transfers.filter((transfer) => transfer.status === 'pending')
+          .map(({ file }) => file),
+      );
+
+      const accepted = new Set(selection.filter((file) => !pending.has(file)));
+
+      if (accepted.size === 0) {
+        return EMPTY;
       }
 
-      const batch: UploadBatch = { subscriber, jobs: new Set() };
-      const accepted = new Set<File>();
-      for (const file of selection) {
-        if (pendingFiles.has(file)) {
-          continue;
-        }
-        const job: UploadJob = { id: Symbol(), file, batch, request: new Subscription() };
-        pendingFiles.add(file);
-        accepted.add(file);
-        batch.jobs.add(job);
-        waiting.push(job);
-      }
+      const transfers = Array.from(accepted, (file): UploadTransfer => ({
+        id: Symbol(),
+        file,
+        fraction: 0,
+        status: 'pending',
+      }));
 
-      if (batch.jobs.size === 0) {
-        subscriber.complete();
-        return;
-      }
+      const ids = new Set(transfers.map((transfer) => transfer.id));
 
-      batches.add(batch);
-      subscriber.add(() => cancel(batch));
+      const continuing = uploading();
+
       state.update((current) => ({
         ...current,
-        pending: pendingFiles.size,
         failures: current.failures.filter((failure) => !accepted.has(failure.file)),
         transfers: [
-          ...(current.pending === 0
-            ? []
-            : current.transfers.filter(
+          ...(continuing
+            ? current.transfers.filter(
               (transfer) => transfer.status !== 'failed' || !accepted.has(transfer.file),
-            )),
-          ...Array.from(batch.jobs, (job): UploadTransfer => ({
-            id: job.id,
-            file: job.file,
-            fraction: 0,
-            status: 'pending',
-          })),
+            )
+            : []),
+          ...transfers,
         ],
       }));
-      schedule();
+
+      return enqueue(from(transfers).pipe(concatMap((transfer) => uploadFile(transfer))), () => {
+        state.update((current) => ({
+          ...current,
+          transfers: current.transfers.filter(
+            (transfer) => transfer.status !== 'pending' || !ids.has(transfer.id),
+          ),
+        }));
+      });
+    }).pipe(takeUntilDestroyed(destroyRef));
+  }
+
+  function deleteUploadedFile(file: File): Observable<void> {
+
+    return defer(() => {
+
+      if (uploading() || deleting()) {
+        throw new Error('Wait for the current upload or deletion to finish.');
+      }
+
+      const result = state().results.find((uploaded) => uploaded.file === file);
+
+      if (!result?.encFilename) {
+        throw new Error('The uploaded file could not be found.');
+      }
+
+      state.update((current) => ({ ...current, deleting: true }));
+
+      return enqueue(
+        defer(() => filesApi.deleteFile(uuid, result.encFilename)).pipe(
+          catchError((error: unknown) => {
+            if (error instanceof HttpErrorResponse && error.status === 404) {
+              return of(undefined);
+            }
+            throw error;
+          }),
+          tap(() => {
+            state.update((current) => {
+              const deletedFiles = new Set(
+                current.results
+                  .filter((uploaded) => uploaded.encFilename === result.encFilename)
+                  .map((uploaded) => uploaded.file),
+              );
+              return {
+                ...current,
+                results: current.results.filter(
+                  (uploaded) => uploaded.encFilename !== result.encFilename,
+                ),
+                transfers: current.transfers.filter(
+                  (transfer) => transfer.status !== 'uploaded' || !deletedFiles.has(transfer.file),
+                ),
+              };
+            });
+          }),
+        ),
+        () => state.update((current) => ({ ...current, deleting: false })),
+      );
     }).pipe(takeUntilDestroyed(destroyRef));
   }
 
   function dismissFailure(file: File): void {
-    if (destroyed || uploading()) {
+
+    if (state().destroyed || uploading()) {
       return;
     }
 
@@ -301,9 +276,10 @@ export function uploadSignal(uuid: string): UploadSignal {
 
   return {
     uploading,
+    deleting,
     progress: computed(() => {
-      const { destroyed, transfers } = state();
-      if (destroyed || transfers.length === 0) {
+      const { transfers } = state();
+      if (transfers.length === 0) {
         return 0;
       }
 
@@ -322,7 +298,7 @@ export function uploadSignal(uuid: string): UploadSignal {
       const current = state();
       return (
         !current.destroyed &&
-        current.pending === 0 &&
+        !uploading() &&
         current.results.length > 0 &&
         current.failures.length === 0
       );
@@ -330,6 +306,7 @@ export function uploadSignal(uuid: string): UploadSignal {
     results: computed(() => state().results),
     failures: computed(() => state().failures),
     upload,
+    deleteUploadedFile,
     dismissFailure,
   };
 }

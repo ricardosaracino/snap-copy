@@ -7,11 +7,6 @@ body {
   margin: 0;
   background-color: var(--p-surface-950, #09090b);
   color: var(--p-text-color, #fafafa);
-  font-family: ui-sans-serif,
-  system-ui,
-  -apple-system,
-  BlinkMacSystemFont,
-  'Segoe UI',
-  sans-serif;
+  font-family: var(--font-sans);
   line-height: 1.5;
 }

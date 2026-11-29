@@ -1,3 +1,4 @@
+import { NgOptimizedImage } from '@angular/common';
 import { Component } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { ButtonDirective, ButtonIcon } from '@openng/optimus-ui/button';
@@ -8,7 +9,7 @@ import { Toolbar } from '@openng/optimus-ui/toolbar';
   host: {
     class: 'flex h-dvh flex-col overflow-hidden',
   },
-  imports: [Menubar, RouterOutlet, Toolbar, ButtonDirective, ButtonIcon],
+  imports: [ButtonDirective, ButtonIcon, Menubar, NgOptimizedImage, RouterOutlet, Toolbar],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',

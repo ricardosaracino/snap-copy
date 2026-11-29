@@ -1,20 +1,143 @@
 <p-toast/>
 
-<p-fileupload
-  (onSelect)="onSelect($event)"
-  (onRemove)="onRemove($event)"
-  (uploadHandler)="onRetry($event)"
-  [auto]="false"
-  [customUpload]="true"
-  [multiple]="true"
-  [pt]="fileUploadOptions()"
-  [showCancelButton]="false"
-  [uploadButtonProps]="retryButtonOptions()"
-  maxFileSize="100000000"
-  mode="advanced"
-  uploadLabel="Retry"
+@if (upload.uploading()) {
+  <div class="sticky top-0 z-10">
+    <p-progressbar
+      class="absolute inset-x-0 top-0 z-10 h-1 rounded-none"
+      aria-label="Overall upload progress"
+      [value]="upload.progress()"
+      [showValue]="false"
+      [pt]="progressBarOptions"
+    />
+  </div>
+}
+
+<section
+  class="mx-auto w-full max-w-6xl p-5"
+  aria-labelledby="uploads-heading"
+  [attr.aria-busy]="upload.uploading() || upload.deleting()"
 >
-  <ng-template #empty>
-    <div>Drag and drop files to here to upload.</div>
-  </ng-template>
-</p-fileupload>
+  <p-fileupload
+    #uploader
+    (onSelect)="onSelect($event)"
+    (onRemove)="onRemove($event)"
+    (onRemoveUploadedFile)="onRemoveUploadedFile($event)"
+    (uploadHandler)="onRetry($event)"
+    (drop)="$event.preventDefault()"
+    [auto]="false"
+    [customUpload]="true"
+    [disabled]="upload.deleting()"
+    [multiple]="true"
+    [pt]="fileUploadOptions"
+    [showCancelButton]="false"
+    [uploadButtonProps]="retryButtonOptions()"
+    maxFileSize="100000000"
+    mode="advanced"
+    uploadLabel="Retry"
+  >
+    <ng-template #toolbar>
+      <p-button
+        #downloadButton
+        class="ms-auto"
+        type="button"
+        label="Download {{ upload.results().length }} Files"
+        icon="pi pi-download"
+        (onClick)="downloadDialogVisible.set(true)"
+        [disabled]="upload.results().length === 0"
+        [pt]="{ root: { 'aria-haspopup': 'dialog' }, icon: { 'aria-hidden': 'true' } }"
+      />
+
+      <p-dialog
+        header="Download Files"
+        [(visible)]="downloadDialogVisible"
+        [modal]="true"
+        [draggable]="false"
+        [resizable]="false"
+        [blockScroll]="true"
+        appendTo="body"
+        closeAriaLabel="Close download link"
+        styleClass="w-96 max-w-[calc(100vw-2rem)]"
+        (onHide)="downloadButton.el.nativeElement.querySelector('button')?.focus()"
+      >
+        @if (downloadDialogVisible()) {
+          <div class="flex flex-col items-center gap-4">
+            <qrcode
+              class="block w-full max-w-64 [&_svg]:h-auto [&_svg]:w-full"
+              [qrdata]="downloadUrl"
+              [width]="256"
+              elementType="svg"
+              role="img"
+              aria-label="QR code for the download link"
+            />
+            <a
+              class="w-full text-center text-primary underline underline-offset-4 wrap-anywhere"
+              [href]="downloadUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open download page in a new tab"
+            >{{ downloadUrl }}</a
+            >
+          </div>
+        }
+      </p-dialog>
+    </ng-template>
+
+    <ng-template #file let-file let-index="index">
+      @let completed = completedFiles().has(file);
+      <div class="p-fileupload-file flex-col flex-nowrap items-stretch sm:flex-row sm:items-center">
+        <div class="flex min-w-0 flex-1 items-center gap-4">
+          <div
+            class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-800"
+          >
+            @if (file.type.startsWith('image/') && file.objectURL) {
+              <img
+                class="p-fileupload-file-thumbnail size-full object-contain"
+                [src]="file.objectURL"
+                alt=""
+                width="64"
+                height="64"
+              />
+            } @else {
+              <i class="pi pi-file text-2xl text-muted-color" aria-hidden="true"></i>
+            }
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="m-0 font-medium wrap-anywhere">{{ file.name }}</p>
+            <p class="mt-1 text-sm text-muted-color">{{ uploader.formatSize(file.size) }}</p>
+          </div>
+        </div>
+        <div class="flex shrink-0 items-center gap-4 self-end sm:self-auto">
+          <div class="flex w-28 justify-end">
+            <p-badge
+              [value]="completed ? uploader.completedLabel() : uploader.pendingLabel"
+              [severity]="completed ? 'success' : 'warn'"
+            />
+          </div>
+          <button
+            pButton
+            type="button"
+            severity="danger"
+            [text]="true"
+            [rounded]="true"
+            [disabled]="upload.uploading() || upload.deleting()"
+            [attr.aria-label]="'Remove ' + file.name"
+            (click)="
+              completed ? uploader.removeUploadedFile(index) : uploader.remove($event, index)
+            "
+          >
+            <i pButtonIcon class="pi pi-times" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+    </ng-template>
+
+    <ng-template #empty>
+      <div class="p-4">
+        <div>Drag and drop your files here to upload them. Files are available to download for up to one hour.</div>
+        <div class="pt-2">Once your files are uploaded, click Download. Scan the QR code to download the files on your
+          phone, or share the download link.
+        </div>
+      </div>
+    </ng-template>
+  </p-fileupload>
+</section>

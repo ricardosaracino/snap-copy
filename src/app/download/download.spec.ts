@@ -1,0 +1,290 @@
+import { HttpEventType } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { FileListItem } from '../api/files-api.models';
+import { appConfig } from '../app.config';
+import { Download } from './download';
+
+describe('Download', () => {
+  const listUrl = '/api/download/shared-group';
+  const photo: FileListItem = {
+    encFilename: 'cGhvdG8ucG5n',
+    filename: 'photo.png',
+    size: 16384,
+    thumbnailUrl: '/thumbnail/shared-group/cGhvdG8ucG5n',
+  };
+  const report: FileListItem = {
+    encFilename: 'csOpc3Vtw6kg5YyXLnBkZg',
+    filename: 'résumé 北.pdf',
+    size: 0,
+    thumbnailUrl: null,
+  };
+  let fixture: ComponentFixture<Download>;
+  let element: HTMLElement;
+  let http: HttpTestingController;
+  const createObjectUrl = vi.fn<() => string>();
+  const revokeObjectUrl = vi.fn<(url: string) => void>();
+  let savedNames: string[];
+
+  beforeEach(async () => {
+    savedNames = [];
+    let nextUrl = 0;
+    createObjectUrl.mockReset().mockImplementation(() => 'blob:download-' + ++nextUrl);
+    revokeObjectUrl.mockReset();
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static override createObjectURL = createObjectUrl;
+        static override revokeObjectURL = revokeObjectUrl;
+      },
+    );
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      savedNames.push(this.download);
+    });
+    await TestBed.configureTestingModule({
+      imports: [Download],
+      providers: [
+        ...appConfig.providers,
+        provideHttpClientTesting(),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ uuid: 'shared-group' }) } },
+        },
+      ],
+    }).compileComponents();
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(Download);
+    element = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    http.verify();
+    fixture.destroy();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  async function showFiles(files: FileListItem[] = [photo, report]): Promise<void> {
+    http.expectOne(listUrl).flush({ files });
+    await fixture.whenStable();
+  }
+
+  function downloadButton(filename: string): HTMLButtonElement {
+    const button = Array.from(element.querySelectorAll('button')).find(
+      (candidate) => candidate.getAttribute('aria-label') === `Download ${filename}`,
+    );
+    expect(button).toBeDefined();
+    return button!;
+  }
+
+  function progressBar(): HTMLElement {
+    const bar = element.querySelector<HTMLElement>(
+      '[role="progressbar"][aria-label="Overall download progress"]',
+    );
+    expect(bar).not.toBeNull();
+    return bar!;
+  }
+
+  it('announces loading and renders DataView rows with previews, names, and labeled downloads', async () => {
+    expect(element.querySelector('[role="status"]')?.textContent).toContain('Loading files');
+    expect(element.querySelector('section')?.getAttribute('aria-busy')).toBe('true');
+    await showFiles();
+
+    expect(element.querySelector('p-dataview')).not.toBeNull();
+    const rows = element.querySelectorAll('li');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain(photo.filename);
+    expect(rows[0].textContent).toContain('16.000 KB');
+    expect(rows[1].textContent).toContain(report.filename);
+    expect(rows[1].textContent).toContain('0 B');
+    const image = rows[0].querySelector('img');
+    expect(image?.getAttribute('src')).toBe(`/api${photo.thumbnailUrl}`);
+    expect(image?.getAttribute('loading')).toBe('lazy');
+    expect(rows[1].querySelector('img')).toBeNull();
+    expect(rows[1].querySelector('.pi-file')).not.toBeNull();
+    expect(downloadButton(photo.filename).disabled).toBe(false);
+    expect(downloadButton(report.filename).disabled).toBe(false);
+    expect(element.querySelector('section')?.getAttribute('aria-busy')).toBe('false');
+    http.expectNone(() => true);
+  });
+
+  it.each([
+    { size: 0, label: '0 B' },
+    { size: 1, label: '1.000 B' },
+    { size: 1023, label: '1023.000 B' },
+    { size: 1024, label: '1.000 KB' },
+    { size: 1024 ** 2, label: '1.000 MB' },
+    { size: 5 * 1024 ** 3, label: '5.000 GB' },
+  ])('displays $size bytes as $label', async ({ size, label }) => {
+    await showFiles([{ ...report, size }]);
+
+    expect(element.querySelector('li')?.textContent).toContain(label);
+  });
+
+  it('shows an empty state for a group without files', async () => {
+    await showFiles([]);
+
+    expect(element.textContent).toContain('No files are available for this link.');
+    expect(element.querySelector('[role="alert"]')).toBeNull();
+    expect(element.querySelector('button')).toBeNull();
+  });
+
+  it('shows a loading error with instructions to reload, without retrying automatically', async () => {
+    http.expectOne(listUrl).flush({}, { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain('Reload this page');
+    expect(element.textContent).not.toContain('No files are available');
+    expect(element.querySelector('button')).toBeNull();
+    http.expectNone(() => true);
+  });
+
+  it('replaces a failed thumbnail with a file icon while leaving the download available', async () => {
+    await showFiles([photo]);
+    element.querySelector('img')!.dispatchEvent(new Event('error'));
+    await fixture.whenStable();
+
+    expect(element.querySelector('img')).toBeNull();
+    expect(element.querySelector('.pi-file')).not.toBeNull();
+    expect(downloadButton(photo.filename).disabled).toBe(false);
+    expect(element.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('downloads the clicked file and disables download buttons until it finishes', async () => {
+    await showFiles();
+    downloadButton(report.filename).click();
+    const request = http.expectOne(`${listUrl}/${report.encFilename}`);
+    await fixture.whenStable();
+
+    expect(downloadButton(report.filename).disabled).toBe(true);
+    expect(downloadButton(photo.filename).disabled).toBe(true);
+    const bytes = new Blob(['report']);
+    request.flush(bytes);
+    await fixture.whenStable();
+
+    expect(createObjectUrl).toHaveBeenCalledWith(bytes);
+    expect(savedNames).toEqual([report.filename]);
+    expect(downloadButton(report.filename).disabled).toBe(false);
+    expect(downloadButton(photo.filename).disabled).toBe(false);
+    http.expectNone(listUrl);
+  });
+
+  it('downloads bottom to top with weighted progress while preserving the displayed order', async () => {
+    await showFiles([
+      { ...photo, size: 100 },
+      { ...report, size: 300 },
+    ]);
+    const rowNames = () =>
+      Array.from(element.querySelectorAll('li')).map((row) =>
+        row.querySelector('p')?.textContent?.trim(),
+      );
+    expect(rowNames()).toEqual([photo.filename, report.filename]);
+    vi.useFakeTimers();
+    expect(element.querySelector('[aria-label="Overall download progress"]')).toBeNull();
+    const all = element.querySelector<HTMLButtonElement>(
+      'button[aria-label="Download all files"]',
+    )!;
+    all.click();
+    const reportRequest = http.expectOne(`${listUrl}/${report.encFilename}`);
+    http.expectNone(`${listUrl}/${photo.encFilename}`);
+    fixture.detectChanges();
+
+    expect(rowNames()).toEqual([photo.filename, report.filename]);
+    expect(all.disabled).toBe(true);
+    expect(downloadButton(photo.filename).disabled).toBe(true);
+    expect(downloadButton(report.filename).disabled).toBe(true);
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('0');
+    all.click();
+    http.expectNone(() => true);
+
+    reportRequest.event({ type: HttpEventType.DownloadProgress, loaded: 150, total: 300 });
+    fixture.detectChanges();
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('37');
+    expect(progressBar().querySelector<HTMLElement>('.p-progressbar-value')?.style.width).toBe(
+      '37%',
+    );
+    expect(savedNames).toEqual([]);
+
+    reportRequest.flush(new Blob(['report']));
+    fixture.detectChanges();
+    expect(rowNames()).toEqual([photo.filename, report.filename]);
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('75');
+    expect(downloadButton(photo.filename).disabled).toBe(true);
+    expect(all.disabled).toBe(true);
+
+    vi.advanceTimersByTime(249);
+    http.expectNone(() => true);
+    vi.advanceTimersByTime(1);
+    const imageRequest = http.expectOne(`${listUrl}/${photo.encFilename}`);
+    imageRequest.event({ type: HttpEventType.DownloadProgress, loaded: 25, total: 100 });
+    fixture.detectChanges();
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('81');
+
+    imageRequest.event({ type: HttpEventType.DownloadProgress, loaded: 100, total: 100 });
+    fixture.detectChanges();
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('99');
+    expect(savedNames).toEqual([report.filename]);
+    imageRequest.flush(new Blob(['image']));
+    fixture.detectChanges();
+
+    expect(element.querySelector('[aria-label="Overall download progress"]')).toBeNull();
+    expect(all.disabled).toBe(false);
+    expect(savedNames).toEqual([report.filename, photo.filename]);
+    expect(rowNames()).toEqual([photo.filename, report.filename]);
+
+    downloadButton(photo.filename).click();
+    fixture.detectChanges();
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('0');
+    http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['image again']));
+    fixture.detectChanges();
+    expect(element.querySelector('[aria-label="Overall download progress"]')).toBeNull();
+  });
+
+  it('shows a download error on its row and retries only that file', async () => {
+    await showFiles();
+    downloadButton(photo.filename).click();
+    http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
+    await fixture.whenStable();
+
+    expect(
+      element.querySelectorAll('li')[0].querySelector('[role="alert"]')?.textContent,
+    ).toContain('Select Download');
+    expect(element.querySelectorAll('li')[1].querySelector('[role="alert"]')).toBeNull();
+    expect(downloadButton(photo.filename).disabled).toBe(false);
+    expect(element.querySelector('[aria-label="Overall download progress"]')).toBeNull();
+
+    downloadButton(photo.filename).click();
+    await fixture.whenStable();
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('0');
+    http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['image']));
+    await fixture.whenStable();
+
+    expect(savedNames).toEqual([photo.filename]);
+    expect(element.querySelector('[role="alert"]')).toBeNull();
+    http.expectNone(listUrl);
+  });
+
+  it('fetches once for the page UUID across change detection cycles', async () => {
+    await showFiles();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    http.expectNone(() => true);
+    expect(element.querySelectorAll('li')).toHaveLength(2);
+    expect(element.textContent).toContain(report.filename);
+    expect(element.textContent).toContain(photo.filename);
+  });
+
+  it('cancels an unfinished list request when the page is destroyed', () => {
+    const request = http.expectOne(listUrl);
+    fixture.destroy();
+    expect(request.cancelled).toBe(true);
+  });
+});

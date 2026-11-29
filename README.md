@@ -2,6 +2,16 @@
 
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.2.5.
 
+## Deployment
+
+On your local development machine, inside your Angular project:
+
+```bash
+npm ci
+npm run build
+scp -r dist/snap-copy/browser/* root@snapcopy.duckdns.org:/var/www/snapcopy/ui/
+```
+
 ## Development server
 
 To start a local development server, run:
@@ -17,11 +27,15 @@ Once the server is running, open your browser and navigate to `http://localhost:
 `FilesApi` in `src/app/api/files-api.ts` implements the Snap Copy File API contract from
 `snap-copy-api/openapi.yaml`. Inject it into a component or service to use these operations:
 
-| Method                         | Result                                                                        |
-|--------------------------------|-------------------------------------------------------------------------------|
-| `uploadFile(uuid, file)`       | `Observable<UploadFileResponse>` containing the stored filename token         |
-| `listFiles(uuid)`              | `Observable<ListFilesResponse>` containing filename tokens, or an empty array |
-| `downloadFile(uuid, filename)` | `Observable<HttpResponse<Blob>>` containing file bytes and response headers   |
+| Method                                  | Result                                                                                        |
+|-----------------------------------------|-----------------------------------------------------------------------------------------------|
+| `uploadFile(uuid, file)`                | `Observable<UploadFileResponse>` containing `encFilename` and the original `filename`         |
+| `uploadFileEvents(uuid, file)`          | `Observable<HttpEvent<UploadFileResponse>>` containing upload progress and the final response |
+| `listFiles(uuid)`                       | `Observable<ListFilesResponse>` containing file metadata, or an empty `files` array           |
+| `downloadFile(uuid, encFilename)`       | `Observable<HttpResponse<Blob>>` containing file bytes and response headers                   |
+| `downloadFileEvents(uuid, encFilename)` | `Observable<HttpEvent<Blob>>` containing download progress and the final response             |
+| `getThumbnail(uuid, encFilename)`       | `Observable<HttpResponse<Blob>>` containing WebP preview bytes and response headers           |
+| `deleteFile(uuid, encFilename)`         | `Observable<void>` emitting `undefined` after deletion succeeds                               |
 
 For example, within an Angular injection context:
 
@@ -35,18 +49,45 @@ filesApi.listFiles('your-group').subscribe(({ files }) => console.log(files));
 
 Requests are sent when their Observables are subscribed to. Pass the same original, nonempty
 grouping identifier to every operation; it can be any string and does not have to be a UUID.
-The client URL-encodes it as one path segment. Pass filename tokens returned by upload or listing
-directly to `downloadFile`; do not decode or Base64URL-encode them again.
+The client URL-encodes it as one path segment. Pass `encFilename` tokens returned by upload or listing
+directly to `downloadFile`, `downloadFileEvents`, `getThumbnail`, or `deleteFile`; do not decode or
+Base64URL-encode them again. The separate `filename` field is the original UTF-8 display name,
+including its extension.
+
+File listings contain `encFilename`, `filename`, `size`, and `thumbnailUrl` for each file, in the order
+returned by the server. `size` is the current original file size in bytes, including zero for an empty
+file. `thumbnailUrl` is null when no preview is available.
 
 Uploads accept a browser `File`, including an empty file, and preserve its original filename.
 The client sends the multipart field `file` and lets the browser supply the multipart boundary.
+`uploadFileEvents` also exposes upload progress and requires an HttpClient configured with `withXhr()`.
 Uploading the same filename to the same group replaces the stored file. Download responses retain
 `Content-Disposition` (including Unicode `filename*`) and `Content-Length`; the caller handles
 saving the Blob and choosing the attachment name.
 
-Errors propagate as Angular `HttpErrorResponse` values. Upload and listing error bodies follow
-the `ApiError` interface. Download errors can contain that JSON as a Blob because the request uses
-`responseType: 'blob'`; callers displaying an error message should read and parse that Blob.
+The download page uses [downloadSignal](src/app/download/download-signal.ts) to coordinate transfers.
+`downloadAll()` downloads files oldest first, from the bottom of the displayed list upward, while rows
+retain the order returned by the server. Files download one at a time, with a 250 ms pause between
+attempts after either success or failure. A failed file does not stop the remaining downloads.
+
+`downloadFileEvents` also exposes download progress. The download page displays file sizes and
+weights overall progress by each file's listed size, using event totals when available to measure
+each transfer's fraction. Progress reaches 100% only after all transfers succeed. Overlapping
+downloads share progress; starting another download while idle resets it. Failed downloads remain
+retryable on their own rows.
+
+Thumbnail URLs are stable and the server sends `Cache-Control: no-store`. `getThumbnail` makes a
+plain GET request for the current preview. The client returns `thumbnailUrl` unchanged; when using
+it directly, resolve it against the API origin and include any reverse-proxy mount, such as
+`/api/thumbnail/...` with the default development proxy.
+
+`deleteFile` sends a bodyless DELETE request and emits `undefined` before completing after HTTP 204.
+Missing files, including repeated deletions, return HTTP 404 and propagate as errors.
+
+Errors propagate as Angular `HttpErrorResponse` values. Upload, listing, and deletion error bodies
+follow the `ApiError` interface. Download and thumbnail errors can contain that JSON as a Blob
+because the request uses `responseType: 'blob'`; callers displaying an error message should read
+and parse that Blob.
 The client does not require authentication.
 
 ### API base URL
