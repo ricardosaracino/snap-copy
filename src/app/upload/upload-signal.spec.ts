@@ -41,6 +41,11 @@ describe('uploadSignal', () => {
     succeedRequest(http.expectOne(isUploadOf(name), name));
   }
 
+  function failUpload(name: string): void {
+    http.expectOne(isUploadOf(name)).error(new ProgressEvent('error'));
+    http.expectOne(isUploadOf(name)).error(new ProgressEvent('error'));
+  }
+
   function succeedRequest(request: TestRequest): void {
     const file = (request.request.body as FormData).get('file') as File;
     request.flush({
@@ -209,12 +214,46 @@ describe('uploadSignal', () => {
     expect(uploads.progress()).toBe(100);
   });
 
+  it('retries immediately with reset progress and one outcome before starting the next file', () => {
+    const outcomes: UploadOutcome[] = [];
+    uploads.upload([first, second]).subscribe((outcome) => outcomes.push(outcome));
+    const failed = http.expectOne(isUploadOf(first.name));
+    failed.event({ type: HttpEventType.UploadProgress, loaded: 50, total: 100 });
+    expect(uploads.progress()).toBe(25);
+    failed.error(new ProgressEvent('error'));
+
+    const retry = http.expectOne(isUploadOf(first.name));
+    http.expectNone(() => true);
+    expect(uploads.progress()).toBe(0);
+    expect(uploads.uploading()).toBe(true);
+    expect(uploads.failures()).toEqual([]);
+    expect(uploads.results()).toEqual([]);
+    expect(outcomes).toEqual([]);
+
+    retry.event({ type: HttpEventType.UploadProgress, loaded: 80, total: 100 });
+    expect(uploads.progress()).toBe(40);
+    succeedRequest(retry);
+    expect(outcomes).toHaveLength(1);
+    expect(uploads.results().map((result) => result.file)).toEqual([first]);
+    succeed(second.name);
+
+    expect(uploads.progress()).toBe(100);
+    expect(uploads.uploaded()).toBe(true);
+    expect(uploads.failures()).toEqual([]);
+    expect(outcomes.map((outcome) => outcome.file)).toEqual([first, second]);
+    http.expectNone(() => true);
+  });
+
   it('replaces failed progress on retry without counting the file twice', () => {
     uploads.upload([first, second]).subscribe();
     const failed = http.expectOne(isUploadOf(first.name));
     failed.event({ type: HttpEventType.UploadProgress, loaded: 50, total: 100 });
     expect(uploads.progress()).toBe(25);
     failed.error(new ProgressEvent('error'));
+    const automaticRetry = http.expectOne(isUploadOf(first.name));
+    automaticRetry.event({ type: HttpEventType.UploadProgress, loaded: 80, total: 100 });
+    automaticRetry.error(new ProgressEvent('error'));
+    http.expectNone(isUploadOf(first.name));
     const active = http.expectOne(isUploadOf(second.name));
     active.event({ type: HttpEventType.UploadProgress, loaded: 20, total: 100 });
     expect(uploads.progress()).toBe(10);
@@ -227,6 +266,7 @@ describe('uploadSignal', () => {
     retry.event({ type: HttpEventType.UploadProgress, loaded: 80, total: 100 });
     expect(uploads.progress()).toBe(90);
     retry.error(new ProgressEvent('error'));
+    http.expectOne(isUploadOf(first.name)).error(new ProgressEvent('error'));
     expect(uploads.progress()).toBe(50);
     expect(uploads.uploaded()).toBe(false);
 
@@ -288,12 +328,14 @@ describe('uploadSignal', () => {
       error: unexpectedError,
     });
 
-    http
-      .expectOne(isUploadOf('a.txt'))
-      .flush(
-        { statusCode: 500, message: 'Storage unavailable' },
-        { status: 500, statusText: 'Internal Server Error' },
-      );
+    for (let attempt = 0; attempt < 2; attempt++) {
+      http
+        .expectOne(isUploadOf('a.txt'))
+        .flush(
+          { statusCode: 500, message: 'Storage unavailable' },
+          { status: 500, statusText: 'Internal Server Error' },
+        );
+    }
     expect(uploads.uploading()).toBe(true);
     expect(uploads.failures()).toHaveLength(1);
     expect(uploads.failures()[0].file).toBe(first);
@@ -315,20 +357,23 @@ describe('uploadSignal', () => {
     'continues uploading after an invalid response or request error (%s)',
     (failure) => {
       const uploadFile = vi.spyOn(TestBed.inject(FilesApi), 'uploadFileEvents');
-      uploadFile.mockImplementationOnce(() => {
-        if (failure === 'thrown error') {
-          throw new Error('Could not start the upload.');
-        }
-        return failure === 'no response'
-          ? EMPTY
-          : of(new HttpResponse<UploadFileResponse>({ body: null }));
-      });
+      for (let attempt = 0; attempt < 2; attempt++) {
+        uploadFile.mockImplementationOnce(() => {
+          if (failure === 'thrown error') {
+            throw new Error('Could not start the upload.');
+          }
+          return failure === 'no response'
+            ? EMPTY
+            : of(new HttpResponse<UploadFileResponse>({ body: null }));
+        });
+      }
       const outcomes: UploadOutcome[] = [];
       uploads.upload([first, second]).subscribe((outcome) => outcomes.push(outcome));
       expect(uploads.failures().map((outcome) => outcome.file)).toEqual([first]);
       expect(uploads.uploading()).toBe(true);
       succeed(second.name);
 
+      expect(uploadFile).toHaveBeenCalledTimes(3);
       expect(outcomes.map((outcome) => outcome.status)).toEqual(['failed', 'uploaded']);
       expect(uploads.results().map((outcome) => outcome.file)).toEqual([second]);
       expect(uploads.uploading()).toBe(false);
@@ -340,8 +385,8 @@ describe('uploadSignal', () => {
     const third = new File([], 'c.txt');
     uploads.upload([first, second, third]).subscribe();
     succeed('a.txt');
-    http.expectOne(isUploadOf('b.txt')).error(new ProgressEvent('error'));
-    http.expectOne(isUploadOf('c.txt')).error(new ProgressEvent('error'));
+    failUpload('b.txt');
+    failUpload('c.txt');
 
     expect(uploads.failures()).toHaveLength(2);
     expect(uploads.results()).toHaveLength(1);
@@ -424,7 +469,7 @@ describe('uploadSignal', () => {
   it('retains previous outcomes when adding a later selection', () => {
     uploads.upload([first, second]).subscribe();
     succeed('a.txt');
-    http.expectOne(isUploadOf('b.txt')).error(new ProgressEvent('error'));
+    failUpload('b.txt');
     const third = new File([], 'c.txt');
     uploads.upload([third]).subscribe();
 
@@ -480,13 +525,14 @@ describe('uploadSignal', () => {
     expect(uploads.uploaded()).toBe(true);
   });
 
-  it('cancels the active request and queued work before completing callers on destruction', () => {
+  it('cancels an automatic retry and queued work before completing callers on destruction', () => {
     const files = Array.from({ length: 5 }, (_, index) => new File([], String(index + 1) + '.txt'));
     const firstComplete = vi.fn(completionState);
     const secondComplete = vi.fn(completionState);
     uploads.upload(files).subscribe({ complete: firstComplete });
     uploads.upload([first]).subscribe({ complete: secondComplete });
     succeed('1.txt');
+    http.expectOne(isUploadOf('2.txt')).error(new ProgressEvent('error'));
     const active = http.expectOne(isUploadOf('2.txt'));
     http.expectNone(() => true);
 
@@ -517,8 +563,9 @@ describe('uploadSignal', () => {
     http.expectNone(() => true);
   });
 
-  it('clears uploading on explicit unsubscribe and permits another attempt', () => {
+  it('cancels an automatic retry on unsubscribe and permits another upload', () => {
     const subscription = uploads.upload([first]).subscribe();
+    http.expectOne(isUploadOf('a.txt')).error(new ProgressEvent('error'));
     const request = http.expectOne(isUploadOf('a.txt'));
     subscription.unsubscribe();
 
@@ -568,8 +615,8 @@ describe('uploadSignal', () => {
   it('dismisses only the removed failure while idle and preserves completed results', () => {
     const third = new File([], 'c.txt');
     uploads.upload([first, second, third]).subscribe();
-    http.expectOne(isUploadOf('a.txt')).error(new ProgressEvent('error'));
-    http.expectOne(isUploadOf('b.txt')).error(new ProgressEvent('error'));
+    failUpload('a.txt');
+    failUpload('b.txt');
     uploads.dismissFailure(first);
     expect(uploads.failures()).toHaveLength(2);
     succeed('c.txt');
@@ -587,7 +634,7 @@ describe('uploadSignal', () => {
 
   it('does not report completion when every failed file was removed without any success', () => {
     uploads.upload([first]).subscribe();
-    http.expectOne(isUploadOf('a.txt')).error(new ProgressEvent('error'));
+    failUpload('a.txt');
     uploads.dismissFailure(first);
 
     expect(uploads.failures()).toEqual([]);

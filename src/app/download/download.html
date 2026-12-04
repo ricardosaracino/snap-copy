@@ -33,16 +33,43 @@
                 Files will be available for download for upto one hour.
               </p>
 
-              <p-button
-                class="ms-auto shrink-0"
-                label="Download {{ downloads.files().length }} Files"
-                icon="pi pi-download"
-                ariaLabel="Download all files"
-                [loading]="downloads.downloading()"
-                [disabled]="downloads.downloading() || downloads.files().length === 0"
-                (onClick)="downloads.downloadAll()"
-              />
+              <div class="ms-auto flex flex-wrap items-center justify-end gap-2">
+                @if (downloads.failedCount() > 0) {
+                  <p-button
+                    class="shrink-0"
+                    label="Retry {{ downloads.failedCount() }} Files"
+                    icon="pi pi-refresh"
+                    ariaLabel="Retry failed files"
+                    [outlined]="true"
+                    [disabled]="downloads.downloading()"
+                    (onClick)="downloads.retryFailed()"
+                  />
+                }
+                <p-button
+                  #downloadAllButton
+                  class="shrink-0"
+                  label="Download {{ downloads.files().length }} Files"
+                  icon="pi pi-download"
+                  ariaLabel="Download all files"
+                  [loading]="downloads.downloading()"
+                  [disabled]="downloads.downloading() || downloads.files().length === 0"
+                  [pt]="{ root: { 'aria-haspopup': hasDownloadedAll() ? 'dialog' : undefined } }"
+                  (onClick)="onDownloadAll()"
+                />
+              </div>
             </div>
+
+            <p-confirmdialog
+              appendTo="body"
+              defaultFocus="reject"
+              styleClass="w-96 max-w-[calc(100vw-2rem)]"
+              [modal]="true"
+              [draggable]="false"
+              [blockScroll]="true"
+              [closeOnEscape]="true"
+              [pt]="{ pcCloseButton: { root: { 'aria-label': 'Cancel confirmation' } } }"
+              (onHide)="downloadAllButton.el.nativeElement.querySelector('button')?.focus()"
+            />
 
             <ul
               class="m-0 list-none divide-y divide-surface-700 p-0"

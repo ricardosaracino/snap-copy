@@ -1,7 +1,7 @@
 import { HttpDownloadProgressEvent, HttpEventType, HttpResponse } from '@angular/common/http';
 import { computed, DestroyRef, DOCUMENT, inject, Signal, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, concatMap, concatWith, defer, EMPTY, first, from, ignoreElements, tap, timer } from 'rxjs';
+import { catchError, concatMap, concatWith, defer, EMPTY, first, from, ignoreElements, retry, tap, timer } from 'rxjs';
 import { API_BASE_URL } from '../api/api-base-url';
 import { FilesApi } from '../api/files-api';
 import { FileListItem } from '../api/files-api.models';
@@ -14,6 +14,7 @@ export interface DownloadItem extends FileListItem {
 
 export interface DownloadSignal {
   readonly files: Signal<DownloadItem[]>;
+  readonly failedCount: Signal<number>;
   readonly loading: Signal<boolean>;
   readonly downloading: Signal<boolean>;
   readonly progress: Signal<number>;
@@ -22,6 +23,8 @@ export interface DownloadSignal {
   download(file: DownloadItem): void;
 
   downloadAll(): void;
+
+  retryFailed(): void;
 
   thumbnailFailed(file: DownloadItem): void;
 }
@@ -114,7 +117,14 @@ export function downloadSignal(uuid: string): DownloadSignal {
 
     state.update((current) => ({
       ...current,
-      files: current.files.map((file) =>
+      files: (
+        status === 'failed'
+          ? [
+            ...current.files.filter((file) => file.encFilename === transfer.file.encFilename),
+            ...current.files.filter((file) => file.encFilename !== transfer.file.encFilename),
+          ]
+          : current.files
+      ).map((file) =>
         file.encFilename === transfer.file.encFilename
           ? {
             ...file,
@@ -203,7 +213,10 @@ export function downloadSignal(uuid: string): DownloadSignal {
     from(transfers)
       .pipe(
         concatMap((transfer) =>
-          defer(() => filesApi.downloadFileEvents(uuid, transfer.file.encFilename)).pipe(
+          defer(() => {
+            updateProgress(transfer, { type: HttpEventType.DownloadProgress, loaded: 0 });
+            return filesApi.downloadFileEvents(uuid, transfer.file.encFilename);
+          }).pipe(
             tap((event) => {
               if (event.type === HttpEventType.DownloadProgress) {
                 updateProgress(transfer, event);
@@ -214,6 +227,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
               saveFile(response, transfer.file);
               settleTransfer(transfer, 'downloaded');
             }),
+            retry(1),
             catchError(() => {
               settleTransfer(transfer, 'failed');
               return EMPTY;
@@ -238,6 +252,14 @@ export function downloadSignal(uuid: string): DownloadSignal {
     startDownloads(state().files);
   }
 
+  function retryFailed(): void {
+    if (downloading()) {
+      return;
+    }
+
+    startDownloads(state().files.filter((file) => file.error !== null));
+  }
+
   function thumbnailFailed(file: DownloadItem): void {
 
     if (destroyRef.destroyed) {
@@ -254,6 +276,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
 
   return {
     files: computed(() => state().files),
+    failedCount: computed(() => state().files.filter((file) => file.error !== null).length),
     loading: computed(() => state().loading),
     downloading,
     progress: computed(() => {
@@ -276,6 +299,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
     error: computed(() => state().error),
     download,
     downloadAll,
+    retryFailed,
     thumbnailFailed,
   };
 }

@@ -120,6 +120,11 @@ describe('Upload', () => {
     }
   }
 
+  function failUpload(name: string): void {
+    uploadRequest(name).error(new ProgressEvent('error'));
+    uploadRequest(name).error(new ProgressEvent('error'));
+  }
+
   function expectUploadFile(request: TestRequest, file: File): void {
     expect((request.request.body as FormData).get('file')).toMatchObject({
       name: file.name,
@@ -260,7 +265,7 @@ describe('Upload', () => {
     'counts only successful uploads when retrying (queue still active: %s)',
     async (queueActive) => {
       select(new File([], 'failed.txt'), new File([], 'completed.txt'));
-      uploadRequest('failed.txt').error(new ProgressEvent('error'));
+      failUpload('failed.txt');
       const active = uploadRequest('completed.txt');
       if (!queueActive) {
         succeedRequest(active);
@@ -389,14 +394,40 @@ describe('Upload', () => {
     http.expectNone(() => true);
   });
 
+  it('completes an automatic retry without a failure toast or duplicate uploaded files', async () => {
+    const file = new File(['contents'], 'retry.txt');
+    select(file);
+    const request = uploadRequest(file.name);
+    request.event({ type: HttpEventType.UploadProgress, loaded: 50, total: 100 });
+    request.error(new ProgressEvent('error'));
+    await fixture.whenStable();
+
+    expect(messages.add).not.toHaveBeenCalled();
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('0');
+    expect(retryButton().disabled).toBe(true);
+    expect(uploader.uploadedFiles).toEqual([]);
+    expect(uploader.files).toEqual([file]);
+
+    succeed(file);
+    await fixture.whenStable();
+
+    expect(uploader.files).toEqual([]);
+    expect(uploader.uploadedFiles).toEqual([file]);
+    expect(downloadButton().textContent?.trim()).toBe('Download 1 Files');
+    expect(messages.add).toHaveBeenCalledExactlyOnceWith(successToast(1));
+    http.expectNone(() => true);
+  });
+
   it('reports mixed results after the queue finishes and retries only failed files', async () => {
     const failed = new File(['a'], 'failed.txt');
     const completed = new File(['b'], 'completed.txt');
     select(failed, completed);
-    uploadRequest(failed.name).flush(
-      { statusCode: 500, message: 'Storage unavailable' },
-      { status: 500, statusText: 'Internal Server Error' },
-    );
+    for (let attempt = 0; attempt < 2; attempt++) {
+      uploadRequest(failed.name).flush(
+        { statusCode: 500, message: 'Storage unavailable' },
+        { status: 500, statusText: 'Internal Server Error' },
+      );
+    }
     await fixture.whenStable();
     expect(messages.add).not.toHaveBeenCalled();
     expect(progressBar().getAttribute('aria-valuenow')).toBe('0');
@@ -440,20 +471,20 @@ describe('Upload', () => {
 
   it('summarizes multiple failures once and reports another error if retry fails', async () => {
     select(new File([], 'first.txt'), new File([], 'second.txt'));
-    uploadRequest('first.txt').error(new ProgressEvent('error'));
+    failUpload('first.txt');
     await fixture.whenStable();
     expect(messages.add).not.toHaveBeenCalled();
 
-    uploadRequest('second.txt').error(new ProgressEvent('error'));
+    failUpload('second.txt');
     await fixture.whenStable();
     expect(messages.add).toHaveBeenCalledExactlyOnceWith(failureToast);
 
     retryButton().click();
-    uploadRequest('first.txt').error(new ProgressEvent('error'));
+    failUpload('first.txt');
     await fixture.whenStable();
     expect(messages.add).toHaveBeenCalledOnce();
 
-    uploadRequest('second.txt').error(new ProgressEvent('error'));
+    failUpload('second.txt');
     await fixture.whenStable();
     expect(messages.add).toHaveBeenCalledTimes(2);
     expect(messages.add).toHaveBeenNthCalledWith(2, failureToast);
@@ -505,7 +536,7 @@ describe('Upload', () => {
     const active = new File([], 'active.txt');
     const waiting = new File([], 'waiting.txt');
     select(failed, active, waiting);
-    uploadRequest(failed.name).error(new ProgressEvent('error'));
+    failUpload(failed.name);
     const request = uploadRequest(active.name);
     await fixture.whenStable();
 
@@ -700,7 +731,7 @@ describe('Upload', () => {
         const failed = new File(['original'], 'failed.txt');
         const duplicate = new File(['different contents'], failed.name);
         select(failed);
-        http.expectOne(`/api/upload/${uuid}`).error(new ProgressEvent('error'));
+        failUpload(failed.name);
         await fixture.whenStable();
         vi.mocked(messages.add).mockClear();
 
@@ -766,7 +797,7 @@ describe('Upload', () => {
 
   it('reports earlier failures after a later selection succeeds without notifying on removal', async () => {
     select(new File([], 'failed.txt'));
-    http.expectOne(`/api/upload/${uuid}`).error(new ProgressEvent('error'));
+    failUpload('failed.txt');
     await fixture.whenStable();
     expect(messages.add).toHaveBeenCalledExactlyOnceWith(failureToast);
 
@@ -788,8 +819,8 @@ describe('Upload', () => {
 
   it('allows removing a failed file before retrying the remaining pending file', async () => {
     select(new File(['a'], 'remove.txt'), new File(['b'], 'retry.txt'));
-    uploadRequest('remove.txt').error(new ProgressEvent('error'));
-    uploadRequest('retry.txt').error(new ProgressEvent('error'));
+    failUpload('remove.txt');
+    failUpload('retry.txt');
     await fixture.whenStable();
     expect(messages.add).toHaveBeenCalledExactlyOnceWith(failureToast);
 
@@ -812,7 +843,7 @@ describe('Upload', () => {
 
   it('clears a removed failure without showing completion when no file succeeded', async () => {
     select(new File([], 'failed.txt'));
-    http.expectOne(`/api/upload/${uuid}`).error(new ProgressEvent('error'));
+    failUpload('failed.txt');
     await fixture.whenStable();
     expect(messages.add).toHaveBeenCalledExactlyOnceWith(failureToast);
 
@@ -833,7 +864,7 @@ describe('Upload', () => {
     const failed = new File(['c'], 'failed.txt');
     select(first, second, failed);
     succeed(first, second);
-    uploadRequest(failed.name).error(new ProgressEvent('error'));
+    failUpload(failed.name);
     await fixture.whenStable();
     vi.mocked(messages.add).mockClear();
 
@@ -967,7 +998,7 @@ describe('Upload', () => {
     http.expectNone(() => true);
   });
 
-  it.each(['pending', 'uploaded', 'failed'] as const)(
+  it.each(['pending', 'retrying', 'uploaded', 'failed'] as const)(
     'cancels uploads on destruction without starting queued files or notifying (%s)',
     async (outcome) => {
       select(...Array.from({ length: 5 }, (_, index) => new File([], `${index}.txt`)));
@@ -979,6 +1010,9 @@ describe('Upload', () => {
           succeedRequest(first);
         } else {
           first.error(new ProgressEvent('error'));
+          if (outcome === 'failed') {
+            uploadRequest('0.txt').error(new ProgressEvent('error'));
+          }
         }
         active.push(http.expectOne(`/api/upload/${uuid}`));
       }

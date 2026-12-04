@@ -62,11 +62,14 @@ describe('Download', () => {
   });
 
   afterEach(() => {
-    http.verify();
-    fixture.destroy();
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
+    try {
+      http.verify();
+    } finally {
+      fixture.destroy();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
   });
 
   async function showFiles(files: FileListItem[] = [photo, report]): Promise<void> {
@@ -90,6 +93,28 @@ describe('Download', () => {
     return bar!;
   }
 
+  function downloadAllButton(): HTMLButtonElement {
+    return element.querySelector<HTMLButtonElement>('button[aria-label="Download all files"]')!;
+  }
+
+  function retryButton(): HTMLButtonElement | null {
+    return element.querySelector<HTMLButtonElement>('button[aria-label="Retry failed files"]');
+  }
+
+  function confirmationDialog(): HTMLElement {
+    const dialog = document.querySelector<HTMLElement>('[role="alertdialog"][aria-modal="true"]');
+    expect(dialog).not.toBeNull();
+    return dialog!;
+  }
+
+  function confirmationButton(label: string): HTMLButtonElement {
+    const button = Array.from(confirmationDialog().querySelectorAll('button')).find(
+      (candidate) => candidate.textContent?.trim() === label,
+    );
+    expect(button).toBeDefined();
+    return button!;
+  }
+
   it('announces loading and renders DataView rows with previews, names, and labeled downloads', async () => {
     expect(element.querySelector('[role="status"]')?.textContent).toContain('Loading files');
     expect(element.querySelector('section')?.getAttribute('aria-busy')).toBe('true');
@@ -109,6 +134,7 @@ describe('Download', () => {
     expect(rows[1].querySelector('.pi-file')).not.toBeNull();
     expect(downloadButton(photo.filename).disabled).toBe(false);
     expect(downloadButton(report.filename).disabled).toBe(false);
+    expect(retryButton()).toBeNull();
     expect(element.querySelector('section')?.getAttribute('aria-busy')).toBe('false');
     http.expectNone(() => true);
   });
@@ -245,12 +271,21 @@ describe('Download', () => {
     expect(element.querySelector('[aria-label="Overall download progress"]')).toBeNull();
   });
 
-  it('shows a download error on its row and retries only that file', async () => {
-    await showFiles();
+  it('moves a failed download to the top only after its automatic retry also fails', async () => {
+    await showFiles([report, photo]);
     downloadButton(photo.filename).click();
     http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
     await fixture.whenStable();
 
+    expect(element.querySelector('[role="alert"]')).toBeNull();
+    expect(element.querySelectorAll('li')[0].textContent).toContain(report.filename);
+    expect(downloadButton(photo.filename).disabled).toBe(true);
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('0');
+
+    http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
+    await fixture.whenStable();
+
+    expect(element.querySelectorAll('li')[0].textContent).toContain(photo.filename);
     expect(
       element.querySelectorAll('li')[0].querySelector('[role="alert"]')?.textContent,
     ).toContain('Select Download');
@@ -267,6 +302,156 @@ describe('Download', () => {
     expect(savedNames).toEqual([photo.filename]);
     expect(element.querySelector('[role="alert"]')).toBeNull();
     http.expectNone(listUrl);
+  });
+
+  it('shows Retry to the left of Download and retries only failed files', async () => {
+    const notes: FileListItem = {
+      ...report,
+      encFilename: 'bm90ZXMudHh0',
+      filename: 'notes.txt',
+    };
+    await showFiles([photo, report, notes]);
+    vi.useFakeTimers();
+    const all = downloadAllButton();
+    all.click();
+    http.expectOne(`${listUrl}/${notes.encFilename}`).error(new ProgressEvent('error'));
+    fixture.detectChanges();
+    expect(retryButton()).toBeNull();
+    http.expectOne(`${listUrl}/${notes.encFilename}`).error(new ProgressEvent('error'));
+    fixture.detectChanges();
+
+    expect(retryButton()?.textContent?.trim()).toBe('Retry 1 Files');
+    expect(retryButton()?.disabled).toBe(true);
+    expect(
+      retryButton()!.compareDocumentPosition(all) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+    retryButton()!.click();
+    http.expectNone(() => true);
+    vi.advanceTimersByTime(250);
+    http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
+    vi.advanceTimersByTime(250);
+    http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
+    http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
+    fixture.detectChanges();
+
+    expect(retryButton()?.textContent?.trim()).toBe('Retry 2 Files');
+    expect(retryButton()?.disabled).toBe(false);
+    retryButton()!.click();
+    fixture.detectChanges();
+    expect(retryButton()).toBeNull();
+    expect(document.querySelector('[role="alertdialog"][aria-modal="true"]')).toBeNull();
+    expect(all.disabled).toBe(true);
+    http.expectOne(`${listUrl}/${notes.encFilename}`).flush(new Blob(['notes']));
+    vi.advanceTimersByTime(250);
+    http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['photo']));
+    fixture.detectChanges();
+
+    expect(retryButton()).toBeNull();
+    expect(all.disabled).toBe(false);
+    expect(savedNames).toEqual([report.filename, notes.filename, photo.filename]);
+    http.expectNone(() => true);
+  });
+
+  it.each(['success', 'failure'] as const)(
+    'confirms every later Download all click after an initial %s',
+    async (outcome) => {
+      await showFiles([report]);
+      const all = downloadAllButton();
+      all.click();
+      all.click();
+      const first = http.expectOne(`${listUrl}/${report.encFilename}`);
+      expect(document.querySelector('[role="alertdialog"][aria-modal="true"]')).toBeNull();
+      if (outcome === 'success') {
+        first.flush(new Blob(['report']));
+      } else {
+        first.error(new ProgressEvent('error'));
+        http.expectOne(`${listUrl}/${report.encFilename}`).error(new ProgressEvent('error'));
+      }
+      await fixture.whenStable();
+
+      all.click();
+      await fixture.whenStable();
+      expect(confirmationDialog().textContent).toContain('Download all files again?');
+      expect(confirmationDialog().textContent).toContain(
+        'This will download all 1 files again, including files already downloaded.',
+      );
+      http.expectNone(() => true);
+      const accept = confirmationButton('Download again');
+      accept.click();
+      const repeat = http.expectOne(`${listUrl}/${report.encFilename}`);
+      http.expectNone(() => true);
+      repeat.flush(new Blob(['report again']));
+      await fixture.whenStable();
+
+      all.click();
+      await fixture.whenStable();
+      confirmationButton('Cancel').click();
+      await fixture.whenStable();
+      expect(document.querySelector('[role="alertdialog"][aria-modal="true"]')).toBeNull();
+      http.expectNone(() => true);
+    },
+  );
+
+  it.each(['Cancel', 'Escape', 'Close'] as const)(
+    'dismisses repeat-download confirmation with %s and returns focus to Download',
+    async (action) => {
+      await showFiles([report]);
+      const all = downloadAllButton();
+      all.click();
+      http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
+      await fixture.whenStable();
+      all.focus();
+      all.click();
+      await fixture.whenStable();
+      const cancel = confirmationButton('Cancel');
+      await vi.waitFor(() => expect(document.activeElement).toBe(cancel));
+
+      if (action === 'Cancel') {
+        cancel.click();
+      } else if (action === 'Escape') {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      } else {
+        confirmationDialog()
+          .querySelector<HTMLButtonElement>('[aria-label="Cancel confirmation"]')!
+          .click();
+      }
+      await fixture.whenStable();
+
+      expect(document.querySelector('[role="alertdialog"][aria-modal="true"]')).toBeNull();
+      expect(document.activeElement).toBe(all);
+      http.expectNone(() => true);
+      all.click();
+      await fixture.whenStable();
+      confirmationButton('Cancel').click();
+      await fixture.whenStable();
+      http.expectNone(() => true);
+    },
+  );
+
+  it('keeps Download all history separate from file retries and resets it for a new page', async () => {
+    await showFiles([report]);
+    downloadButton(report.filename).click();
+    http.expectOne(`${listUrl}/${report.encFilename}`).error(new ProgressEvent('error'));
+    http.expectOne(`${listUrl}/${report.encFilename}`).error(new ProgressEvent('error'));
+    await fixture.whenStable();
+    retryButton()!.click();
+    http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
+    await fixture.whenStable();
+
+    downloadAllButton().click();
+    expect(document.querySelector('[role="alertdialog"][aria-modal="true"]')).toBeNull();
+    http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report again']));
+    await fixture.whenStable();
+    fixture.destroy();
+    fixture = TestBed.createComponent(Download);
+    element = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await showFiles([report]);
+
+    downloadAllButton().click();
+    expect(document.querySelector('[role="alertdialog"][aria-modal="true"]')).toBeNull();
+    http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['new page']));
+    http.expectNone(() => true);
   });
 
   it('fetches once for the page UUID across change detection cycles', async () => {

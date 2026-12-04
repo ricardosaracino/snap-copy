@@ -1,7 +1,21 @@
 import { HttpErrorResponse, HttpEventType, HttpResponse, HttpUploadProgressEvent } from '@angular/common/http';
 import { computed, DestroyRef, inject, Signal, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, concatMap, defer, EMPTY, first, from, map, Observable, of, Subject, takeUntil, tap } from 'rxjs';
+import {
+  catchError,
+  concatMap,
+  defer,
+  EMPTY,
+  first,
+  from,
+  map,
+  Observable,
+  of,
+  retry,
+  Subject,
+  takeUntil,
+  tap,
+} from 'rxjs';
 import { FilesApi } from '../api/files-api';
 import { EncodedFilename, UploadFileResponse } from '../api/files-api.models';
 
@@ -120,7 +134,11 @@ export function uploadSignal(uuid: string): UploadSignal {
   }
 
   function uploadFile(transfer: UploadTransfer): Observable<UploadOutcome> {
-    return defer(() => filesApi.uploadFileEvents(uuid, transfer.file)).pipe(
+
+    return defer(() => {
+      updateProgress(transfer, { type: HttpEventType.UploadProgress, loaded: 0 });
+      return filesApi.uploadFileEvents(uuid, transfer.file);
+    }).pipe(
       tap((event) => {
         if (event.type === HttpEventType.UploadProgress) {
           updateProgress(transfer, event);
@@ -140,6 +158,7 @@ export function uploadSignal(uuid: string): UploadSignal {
           filename: response.body.filename,
         };
       }),
+      retry(1),
       catchError((error: unknown) =>
         of<UploadOutcome>({ status: 'failed', file: transfer.file, error }),
       ),
