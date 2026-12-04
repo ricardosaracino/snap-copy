@@ -29,9 +29,7 @@
         <ng-template #list let-files>
           @if (files.length > 0) {
             <div class="flex flex-wrap items-center justify-between gap-4 p-4">
-              <p class="m-0 text-2xl">
-                Files will be available for download for upto one hour.
-              </p>
+              <p class="m-0 text-2xl">Files will be available for download for upto one hour.</p>
 
               <div class="ms-auto flex flex-wrap items-center justify-end gap-2">
                 @if (downloads.failedCount() > 0) {
@@ -42,7 +40,8 @@
                     ariaLabel="Retry failed files"
                     [outlined]="true"
                     [disabled]="downloads.downloading()"
-                    (onClick)="downloads.retryFailed()"
+                    [pt]="{ root: { 'aria-haspopup': 'dialog' } }"
+                    (onClick)="startDownloadBatch(true)"
                   />
                 }
                 <p-button
@@ -53,7 +52,7 @@
                   ariaLabel="Download all files"
                   [loading]="downloads.downloading()"
                   [disabled]="downloads.downloading() || downloads.files().length === 0"
-                  [pt]="{ root: { 'aria-haspopup': hasDownloadedAll() ? 'dialog' : undefined } }"
+                  [pt]="{ root: { 'aria-haspopup': 'dialog' } }"
                   (onClick)="onDownloadAll()"
                 />
               </div>
@@ -68,8 +67,32 @@
               [blockScroll]="true"
               [closeOnEscape]="true"
               [pt]="{ pcCloseButton: { root: { 'aria-label': 'Cancel confirmation' } } }"
-              (onHide)="downloadAllButton.el.nativeElement.querySelector('button')?.focus()"
+              (onHide)="
+                !downloadDialogVisible() &&
+                  downloadAllButton.el.nativeElement.querySelector('button')?.focus()
+              "
             />
+
+            <p-dialog
+              header="Downloads finished"
+              [(visible)]="downloadDialogVisible"
+              [modal]="true"
+              [draggable]="false"
+              [resizable]="false"
+              [blockScroll]="true"
+              [closeOnEscape]="true"
+              appendTo="body"
+              closeAriaLabel="Close download summary"
+              styleClass="w-96 max-w-[calc(100vw-2rem)]"
+              (onHide)="downloadAllButton.el.nativeElement.querySelector('button')?.focus()"
+            >
+              <p class="m-0">
+                {{ downloads.savedCount() }} saved · {{ downloads.failedCount() }} failed
+              </p>
+              <ng-template #footer>
+                <p-button label="Done" (onClick)="downloadDialogVisible.set(false)"/>
+              </ng-template>
+            </p-dialog>
 
             <ul
               class="m-0 list-none divide-y divide-surface-700 p-0"

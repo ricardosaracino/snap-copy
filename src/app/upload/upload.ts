@@ -38,11 +38,11 @@ import { uploadSignal } from './upload-signal';
   providers: [MessageService],
 })
 export class Upload {
-  private readonly messages = inject(MessageService);
-  private readonly fileUpload = viewChild.required(FileUpload);
 
   protected readonly uuid = uuidv4();
+
   protected readonly upload = uploadSignal(this.uuid);
+
   protected readonly completedFiles = computed(
     () => new Set(this.upload.results().map((result) => result.file)),
   );
@@ -72,6 +72,10 @@ export class Upload {
   protected readonly retryButtonOptions = computed(() => ({
     disabled: this.upload.deleting() || this.upload.failures().length === 0,
   }));
+
+  private readonly messages = inject(MessageService);
+
+  private readonly fileUpload = viewChild.required(FileUpload);
 
   protected onSelect(event: FileSelectEvent): void {
     const names = new Set(this.upload.results().map((result) => result.file.name));

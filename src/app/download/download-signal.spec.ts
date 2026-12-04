@@ -78,6 +78,7 @@ describe('downloadSignal', () => {
   it('loads immediately once, preserves server order and names, and does not download file bytes', () => {
     createDownloads();
     expect(downloads.loading()).toBe(true);
+    expect(downloads.savedCount()).toBe(0);
     expect(downloads.failedCount()).toBe(0);
     expect(downloads.error()).toBeNull();
     const request = http.expectOne(listUrl);
@@ -169,8 +170,10 @@ describe('downloadSignal', () => {
     http.expectOne(`${listUrl}/${first.encFilename}`).error(new ProgressEvent('error'));
     expect(downloads.failedCount()).toBe(2);
     expect(downloads.downloading()).toBe(false);
+    expect(downloads.savedCount()).toBe(1);
 
     downloads.retryFailed();
+    expect(downloads.savedCount()).toBe(0);
     expect(downloads.failedCount()).toBe(0);
     expect(downloads.downloading()).toBe(true);
     expect(downloads.progress()).toBe(0);
@@ -185,6 +188,7 @@ describe('downloadSignal', () => {
     expect(downloads.failedCount()).toBe(0);
     expect(downloads.downloading()).toBe(false);
     expect(downloads.progress()).toBe(100);
+    expect(downloads.savedCount()).toBe(2);
     expect(saved.map((file) => file.filename)).toEqual([
       second.filename,
       third.filename,
@@ -355,6 +359,7 @@ describe('downloadSignal', () => {
       expect(downloads.progress()).toBe(100);
       expect(downloads.downloading()).toBe(false);
       expect(saved.map((file) => file.filename)).toEqual([report.filename, photo.filename]);
+      expect(downloads.savedCount()).toBe(2);
       http.expectNone(() => true);
     },
   );
@@ -395,6 +400,7 @@ describe('downloadSignal', () => {
       expect(saved.map((file) => file.filename)).toEqual([photo.filename]);
       expect(downloads.progress()).toBe(25);
       expect(downloads.downloading()).toBe(false);
+      expect(downloads.savedCount()).toBe(1);
     },
   );
 
@@ -635,6 +641,7 @@ describe('downloadSignal', () => {
     expect(downloads.downloading()).toBe(false);
     expect(downloads.files()[0].error).toContain('Select Download');
     expect(saved).toEqual([]);
+    expect(downloads.savedCount()).toBe(0);
 
     downloads.download(downloads.files()[0]);
     http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
@@ -659,6 +666,7 @@ describe('downloadSignal', () => {
       expect(request.cancelled).toBe(true);
       expect(downloads.progress()).toBe(0);
       expect(downloads.downloading()).toBe(false);
+      expect(downloads.savedCount()).toBe(0);
       expect(saved).toEqual([]);
       vi.advanceTimersByTime(1_000);
       http.expectNone(() => true);

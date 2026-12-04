@@ -14,6 +14,7 @@ export interface DownloadItem extends FileListItem {
 
 export interface DownloadSignal {
   readonly files: Signal<DownloadItem[]>;
+  readonly savedCount: Signal<number>;
   readonly failedCount: Signal<number>;
   readonly loading: Signal<boolean>;
   readonly downloading: Signal<boolean>;
@@ -45,7 +46,6 @@ interface DownloadTransfer {
 
 /** Create in a component injection context. Loads once for the page's fixed UUID. */
 export function downloadSignal(uuid: string): DownloadSignal {
-
   const filesApi = inject(FilesApi);
   const baseUrl = inject(API_BASE_URL).replace(/\/+$/, '');
   const document = inject(DOCUMENT);
@@ -101,7 +101,6 @@ export function downloadSignal(uuid: string): DownloadSignal {
     });
 
   function updateProgress(transfer: DownloadTransfer, event: HttpDownloadProgressEvent): void {
-
     const total = event.total && event.total > 0 ? event.total : transfer.file.size;
     const fraction = total > 0 ? Math.max(0, Math.min(1, event.loaded / total)) : 0;
 
@@ -114,11 +113,9 @@ export function downloadSignal(uuid: string): DownloadSignal {
   }
 
   function settleTransfer(transfer: DownloadTransfer, status: 'downloaded' | 'failed'): void {
-
     state.update((current) => ({
       ...current,
-      files: (
-        status === 'failed'
+      files: (status === 'failed'
           ? [
             ...current.files.filter((file) => file.encFilename === transfer.file.encFilename),
             ...current.files.filter((file) => file.encFilename !== transfer.file.encFilename),
@@ -145,7 +142,6 @@ export function downloadSignal(uuid: string): DownloadSignal {
   }
 
   function saveFile(response: HttpResponse<Blob>, file: DownloadItem): void {
-
     if (response.body === null) {
       throw new Error('The download response has no body.');
     }
@@ -174,7 +170,6 @@ export function downloadSignal(uuid: string): DownloadSignal {
   }
 
   function startDownloads(selection: readonly DownloadItem[]): void {
-
     if (destroyRef.destroyed) {
       return;
     }
@@ -261,7 +256,6 @@ export function downloadSignal(uuid: string): DownloadSignal {
   }
 
   function thumbnailFailed(file: DownloadItem): void {
-
     if (destroyRef.destroyed) {
       return;
     }
@@ -276,6 +270,9 @@ export function downloadSignal(uuid: string): DownloadSignal {
 
   return {
     files: computed(() => state().files),
+    savedCount: computed(
+      () => state().transfers.filter((transfer) => transfer.status === 'downloaded').length,
+    ),
     failedCount: computed(() => state().files.filter((file) => file.error !== null).length),
     loading: computed(() => state().loading),
     downloading,
@@ -305,7 +302,6 @@ export function downloadSignal(uuid: string): DownloadSignal {
 }
 
 function attachmentFilename(disposition: string | null, fallback: string): string {
-
   if (!disposition) {
     return fallback;
   }

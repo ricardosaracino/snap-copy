@@ -2,9 +2,19 @@ import { HttpEventType } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import NoSleepApp from 'no-sleep-app';
 import { FileListItem } from '../api/files-api.models';
 import { appConfig } from '../app.config';
 import { Download } from './download';
+
+vi.mock('no-sleep-app', () => ({
+  default: vi.fn(
+    class {
+      enable = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+      disable = vi.fn();
+    },
+  ),
+}));
 
 describe('Download', () => {
   const listUrl = '/api/download/shared-group';
@@ -28,6 +38,7 @@ describe('Download', () => {
   let savedNames: string[];
 
   beforeEach(async () => {
+    vi.mocked(NoSleepApp).mockClear();
     savedNames = [];
     let nextUrl = 0;
     createObjectUrl.mockReset().mockImplementation(() => 'blob:download-' + ++nextUrl);
@@ -115,6 +126,23 @@ describe('Download', () => {
     return button!;
   }
 
+  function completionDialog(): HTMLElement | null {
+    return document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
+  }
+
+  function dismissCompletion(): void {
+    const done = Array.from(completionDialog()!.querySelectorAll('button')).find(
+      (button) => button.textContent?.trim() === 'Done',
+    );
+    expect(done).toBeDefined();
+    done!.click();
+    fixture.detectChanges();
+  }
+
+  function sleepInstance(index = 0): NoSleepApp {
+    return vi.mocked(NoSleepApp).mock.results[index].value;
+  }
+
   it('announces loading and renders DataView rows with previews, names, and labeled downloads', async () => {
     expect(element.querySelector('[role="status"]')?.textContent).toContain('Loading files');
     expect(element.querySelector('section')?.getAttribute('aria-busy')).toBe('true');
@@ -158,6 +186,8 @@ describe('Download', () => {
     expect(element.textContent).toContain('No files are available for this link.');
     expect(element.querySelector('[role="alert"]')).toBeNull();
     expect(element.querySelector('button')).toBeNull();
+    expect(NoSleepApp).not.toHaveBeenCalled();
+    expect(completionDialog()).toBeNull();
   });
 
   it('shows a loading error with instructions to reload, without retrying automatically', async () => {
@@ -197,6 +227,8 @@ describe('Download', () => {
     expect(savedNames).toEqual([report.filename]);
     expect(downloadButton(report.filename).disabled).toBe(false);
     expect(downloadButton(photo.filename).disabled).toBe(false);
+    expect(NoSleepApp).not.toHaveBeenCalled();
+    expect(completionDialog()).toBeNull();
     http.expectNone(listUrl);
   });
 
@@ -255,6 +287,8 @@ describe('Download', () => {
     fixture.detectChanges();
     expect(progressBar().getAttribute('aria-valuenow')).toBe('99');
     expect(savedNames).toEqual([report.filename]);
+    expect(completionDialog()).toBeNull();
+    expect(sleepInstance().disable).not.toHaveBeenCalled();
     imageRequest.flush(new Blob(['image']));
     fixture.detectChanges();
 
@@ -263,6 +297,10 @@ describe('Download', () => {
     expect(savedNames).toEqual([report.filename, photo.filename]);
     expect(rowNames()).toEqual([photo.filename, report.filename]);
 
+    expect(completionDialog()?.textContent).toContain('2 saved · 0 failed');
+    expect(sleepInstance().enable).toHaveBeenCalledOnce();
+    expect(sleepInstance().disable).toHaveBeenCalled();
+    dismissCompletion();
     downloadButton(photo.filename).click();
     fixture.detectChanges();
     expect(progressBar().getAttribute('aria-valuenow')).toBe('0');
@@ -322,9 +360,9 @@ describe('Download', () => {
 
     expect(retryButton()?.textContent?.trim()).toBe('Retry 1 Files');
     expect(retryButton()?.disabled).toBe(true);
-    expect(
-      retryButton()!.compareDocumentPosition(all) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).not.toBe(0);
+    expect(retryButton()!.compareDocumentPosition(all) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(
+      0,
+    );
     retryButton()!.click();
     http.expectNone(() => true);
     vi.advanceTimersByTime(250);
@@ -336,6 +374,8 @@ describe('Download', () => {
 
     expect(retryButton()?.textContent?.trim()).toBe('Retry 2 Files');
     expect(retryButton()?.disabled).toBe(false);
+    expect(completionDialog()?.textContent).toContain('1 saved · 2 failed');
+    dismissCompletion();
     retryButton()!.click();
     fixture.detectChanges();
     expect(retryButton()).toBeNull();
@@ -349,6 +389,10 @@ describe('Download', () => {
     expect(retryButton()).toBeNull();
     expect(all.disabled).toBe(false);
     expect(savedNames).toEqual([report.filename, notes.filename, photo.filename]);
+    expect(completionDialog()?.textContent).toContain('2 saved · 0 failed');
+    expect(NoSleepApp).toHaveBeenCalledTimes(2);
+    expect(sleepInstance(1).enable).toHaveBeenCalledOnce();
+    expect(sleepInstance(1).disable).toHaveBeenCalled();
     http.expectNone(() => true);
   });
 
@@ -369,6 +413,11 @@ describe('Download', () => {
       }
       await fixture.whenStable();
 
+      expect(completionDialog()?.textContent).toContain(
+        outcome === 'success' ? '1 saved · 0 failed' : '0 saved · 1 failed',
+      );
+      dismissCompletion();
+      await fixture.whenStable();
       all.click();
       await fixture.whenStable();
       expect(confirmationDialog().textContent).toContain('Download all files again?');
@@ -383,11 +432,18 @@ describe('Download', () => {
       repeat.flush(new Blob(['report again']));
       await fixture.whenStable();
 
+      expect(completionDialog()?.textContent).toContain('1 saved · 0 failed');
+      await vi.waitFor(() =>
+        expect(completionDialog()?.contains(document.activeElement)).toBe(true),
+      );
+      dismissCompletion();
+      await fixture.whenStable();
       all.click();
       await fixture.whenStable();
       confirmationButton('Cancel').click();
       await fixture.whenStable();
       expect(document.querySelector('[role="alertdialog"][aria-modal="true"]')).toBeNull();
+      expect(NoSleepApp).toHaveBeenCalledTimes(2);
       http.expectNone(() => true);
     },
   );
@@ -399,6 +455,8 @@ describe('Download', () => {
       const all = downloadAllButton();
       all.click();
       http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
+      await fixture.whenStable();
+      dismissCompletion();
       await fixture.whenStable();
       all.focus();
       all.click();
@@ -438,6 +496,8 @@ describe('Download', () => {
     http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
     await fixture.whenStable();
 
+    dismissCompletion();
+    await fixture.whenStable();
     downloadAllButton().click();
     expect(document.querySelector('[role="alertdialog"][aria-modal="true"]')).toBeNull();
     http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report again']));
@@ -466,6 +526,102 @@ describe('Download', () => {
     expect(element.textContent).toContain(report.filename);
     expect(element.textContent).toContain(photo.filename);
   });
+
+  it.each(['Done', 'Escape', 'Close'] as const)(
+    'dismisses the finished modal with %s and returns focus to Download all',
+    async (action) => {
+      await showFiles([report]);
+      downloadAllButton().click();
+      http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
+      await fixture.whenStable();
+      const dialog = completionDialog()!;
+      expect(dialog.textContent).toContain('Downloads finished');
+      await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe('Done'));
+
+      if (action === 'Done') {
+        dismissCompletion();
+      } else if (action === 'Escape') {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      } else {
+        dialog.querySelector<HTMLButtonElement>('[aria-label="Close download summary"]')!.click();
+      }
+      await fixture.whenStable();
+
+      expect(completionDialog()).toBeNull();
+      expect(document.activeElement).toBe(downloadAllButton());
+      fixture.detectChanges();
+      expect(completionDialog()).toBeNull();
+    },
+  );
+
+  it.each([false, true])(
+    'selects sleep prevention based on native wake lock support (%s)',
+    async (native) => {
+      if (native) {
+        vi.stubGlobal('navigator', { wakeLock: {} });
+      }
+      await showFiles([report]);
+      downloadAllButton().click();
+      expect(NoSleepApp).toHaveBeenCalledExactlyOnceWith({
+        strategy: native ? 'wakeLock' : 'video',
+      });
+      expect(sleepInstance().enable).toHaveBeenCalledOnce();
+      http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
+      await fixture.whenStable();
+      expect(sleepInstance().disable).toHaveBeenCalled();
+    },
+  );
+
+  it('finishes downloads when sleep prevention is rejected', async () => {
+    vi.mocked(NoSleepApp).mockImplementationOnce(
+      class {
+        enable = vi.fn<() => Promise<void>>().mockRejectedValue(new Error('Wake lock denied'));
+        disable = vi.fn();
+      },
+    );
+    await showFiles([report]);
+    downloadAllButton().click();
+    await fixture.whenStable();
+    http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
+    await fixture.whenStable();
+
+    expect(completionDialog()?.textContent).toContain('1 saved · 0 failed');
+    expect(savedNames).toEqual([report.filename]);
+    expect(sleepInstance().disable).toHaveBeenCalled();
+  });
+
+  it.each(['finish', 'destroy'] as const)(
+    'releases sleep prevention that resolves after %s',
+    async (action) => {
+      let resolveEnable!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        resolveEnable = resolve;
+      });
+      vi.mocked(NoSleepApp).mockImplementationOnce(
+        class {
+          enable = vi.fn(() => pending);
+          disable = vi.fn();
+        },
+      );
+      await showFiles([report]);
+      downloadAllButton().click();
+      const request = http.expectOne(`${listUrl}/${report.encFilename}`);
+      const sleep = sleepInstance();
+      if (action === 'finish') {
+        request.flush(new Blob(['report']));
+        await fixture.whenStable();
+        expect(completionDialog()?.textContent).toContain('1 saved · 0 failed');
+      } else {
+        fixture.destroy();
+        expect(request.cancelled).toBe(true);
+        expect(completionDialog()).toBeNull();
+      }
+      expect(sleep.disable).toHaveBeenCalledOnce();
+
+      resolveEnable();
+      await vi.waitFor(() => expect(sleep.disable).toHaveBeenCalledTimes(2));
+    },
+  );
 
   it('cancels an unfinished list request when the page is destroyed', () => {
     const request = http.expectOne(listUrl);
