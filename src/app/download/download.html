@@ -86,12 +86,18 @@
               styleClass="w-96 max-w-[calc(100vw-2rem)]"
               (onHide)="downloadAllButton.el.nativeElement.querySelector('button')?.focus()"
             >
-              <p class="m-0">
-                {{ downloads.savedCount() }} saved · {{ downloads.failedCount() }} failed
-              </p>
-              <ng-template #footer>
-                <p-button label="Done" (onClick)="downloadDialogVisible.set(false)"/>
-              </ng-template>
+              @if (downloadDialogVisible()) {
+                <p class="m-0">
+                  {{ downloads.savedCount() }} saved · {{ downloads.failedCount() }} failed
+                </p>
+                <div class="mt-4 flex justify-end">
+                  <p-button
+                    label="Done"
+                    [autofocus]="true"
+                    (onClick)="downloadDialogVisible.set(false)"
+                  />
+                </div>
+              }
             </p-dialog>
 
             <ul

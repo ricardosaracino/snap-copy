@@ -3,6 +3,7 @@ import { computed, DestroyRef, inject, Signal, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   catchError,
+  concatAll,
   concatMap,
   defer,
   EMPTY,
@@ -18,6 +19,7 @@ import {
 } from 'rxjs';
 import { FilesApi } from '../api/files-api';
 import { EncodedFilename, UploadFileResponse } from '../api/files-api.models';
+import { progressFraction, transferProgress } from '../transfer-progress';
 
 export interface UploadSuccess {
   readonly status: 'uploaded';
@@ -51,7 +53,6 @@ export interface UploadSignal {
 
 interface UploadState {
   readonly deleting: boolean;
-  readonly destroyed: boolean;
   readonly transfers: readonly UploadTransfer[];
   readonly results: readonly UploadSuccess[];
   readonly failures: readonly UploadFailure[];
@@ -72,7 +73,6 @@ export function uploadSignal(uuid: string): UploadSignal {
 
   const state = signal<UploadState>({
     deleting: false,
-    destroyed: false,
     transfers: [],
     results: [],
     failures: [],
@@ -86,15 +86,10 @@ export function uploadSignal(uuid: string): UploadSignal {
 
   // Clear state before cancellation completes the callers' subscriptions.
   destroyRef.onDestroy(() => {
-    state.update((current) => ({ ...current, destroyed: true, deleting: false, transfers: [] }));
+    state.update((current) => ({ ...current, deleting: false, transfers: [] }));
   });
 
-  queue
-    .pipe(
-      concatMap((operation) => operation),
-      takeUntilDestroyed(destroyRef),
-    )
-    .subscribe();
+  queue.pipe(concatAll(), takeUntilDestroyed(destroyRef)).subscribe();
 
   function enqueue<T>(operation: Observable<T>, cleanup: () => void): Observable<T> {
     return new Observable<T>((subscriber) => {
@@ -123,8 +118,7 @@ export function uploadSignal(uuid: string): UploadSignal {
 
   function updateProgress(transfer: UploadTransfer, event: HttpUploadProgressEvent): void {
     // Normalize multipart transfer progress to the original file's weight in the queue.
-    const total = event.total && event.total > 0 ? event.total : transfer.file.size;
-    const fraction = total > 0 ? Math.max(0, Math.min(1, event.loaded / total)) : 0;
+    const fraction = progressFraction(event.loaded, event.total, transfer.file.size);
     state.update((current) => ({
       ...current,
       transfers: current.transfers.map((item) =>
@@ -134,7 +128,6 @@ export function uploadSignal(uuid: string): UploadSignal {
   }
 
   function uploadFile(transfer: UploadTransfer): Observable<UploadOutcome> {
-
     return defer(() => {
       updateProgress(transfer, { type: HttpEventType.UploadProgress, loaded: 0 });
       return filesApi.uploadFileEvents(uuid, transfer.file);
@@ -178,11 +171,9 @@ export function uploadSignal(uuid: string): UploadSignal {
   }
 
   function upload(files: FileList | readonly File[]): Observable<UploadOutcome> {
-
     const selection = Array.from(files);
 
     return defer(() => {
-
       const pending = new Set(
         state()
           .transfers.filter((transfer) => transfer.status === 'pending')
@@ -219,7 +210,7 @@ export function uploadSignal(uuid: string): UploadSignal {
         ],
       }));
 
-      return enqueue(from(transfers).pipe(concatMap((transfer) => uploadFile(transfer))), () => {
+      return enqueue(from(transfers).pipe(concatMap(uploadFile)), () => {
         state.update((current) => ({
           ...current,
           transfers: current.transfers.filter(
@@ -231,9 +222,7 @@ export function uploadSignal(uuid: string): UploadSignal {
   }
 
   function deleteUploadedFile(file: File): Observable<void> {
-
     return defer(() => {
-
       if (uploading() || deleting()) {
         throw new Error('Wait for the current upload or deletion to finish.');
       }
@@ -279,8 +268,7 @@ export function uploadSignal(uuid: string): UploadSignal {
   }
 
   function dismissFailure(file: File): void {
-
-    if (state().destroyed || uploading()) {
+    if (destroyRef.destroyed || uploading()) {
       return;
     }
 
@@ -296,27 +284,11 @@ export function uploadSignal(uuid: string): UploadSignal {
   return {
     uploading,
     deleting,
-    progress: computed(() => {
-      const { transfers } = state();
-      if (transfers.length === 0) {
-        return 0;
-      }
-
-      let total = 0;
-      let loaded = 0;
-      let complete = true;
-      for (const transfer of transfers) {
-        const weight = Math.max(transfer.file.size, 1);
-        total += weight;
-        loaded += weight * transfer.fraction;
-        complete &&= transfer.status === 'uploaded';
-      }
-      return complete ? 100 : Math.min(99, Math.floor((loaded * 100) / total));
-    }),
+    progress: computed(() => transferProgress(state().transfers)),
     uploaded: computed(() => {
       const current = state();
       return (
-        !current.destroyed &&
+        !destroyRef.destroyed &&
         !uploading() &&
         current.results.length > 0 &&
         current.failures.length === 0

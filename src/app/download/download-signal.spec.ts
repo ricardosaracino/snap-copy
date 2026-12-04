@@ -126,6 +126,26 @@ describe('downloadSignal', () => {
     expect(saved[0].filename).toBe(photo.filename);
   });
 
+  it.each(['success', 'failure'] as const)(
+    'preserves thumbnail changes made during a download after %s',
+    (outcome) => {
+      loadFiles([photo]);
+      const file = downloads.files()[0];
+      downloads.download(file);
+      downloads.thumbnailFailed(file);
+      const request = http.expectOne(`${listUrl}/${photo.encFilename}`);
+      if (outcome === 'success') {
+        request.flush(new Blob(['photo']));
+      } else {
+        request.error(new ProgressEvent('error'));
+        http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
+      }
+
+      expect(downloads.files()[0].thumbnailSrc).toBeNull();
+      expect(downloads.files()[0].downloading).toBe(false);
+    },
+  );
+
   it('ignores thumbnail failures after destruction', () => {
     loadFiles([photo]);
     const previous = downloads.files()[0];

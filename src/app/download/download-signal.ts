@@ -1,10 +1,24 @@
 import { HttpDownloadProgressEvent, HttpEventType, HttpResponse } from '@angular/common/http';
 import { computed, DestroyRef, DOCUMENT, inject, Signal, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, concatMap, concatWith, defer, EMPTY, first, from, ignoreElements, retry, tap, timer } from 'rxjs';
+import {
+  catchError,
+  concatMap,
+  concatWith,
+  defer,
+  EMPTY,
+  first,
+  from,
+  ignoreElements,
+  Observable,
+  retry,
+  tap,
+  timer,
+} from 'rxjs';
 import { API_BASE_URL } from '../api/api-base-url';
 import { FilesApi } from '../api/files-api';
 import { FileListItem } from '../api/files-api.models';
+import { progressFraction, transferProgress } from '../transfer-progress';
 
 export interface DownloadItem extends FileListItem {
   readonly thumbnailSrc: string | null;
@@ -101,8 +115,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
     });
 
   function updateProgress(transfer: DownloadTransfer, event: HttpDownloadProgressEvent): void {
-    const total = event.total && event.total > 0 ? event.total : transfer.file.size;
-    const fraction = total > 0 ? Math.max(0, Math.min(1, event.loaded / total)) : 0;
+    const fraction = progressFraction(event.loaded, event.total, transfer.file.size);
 
     state.update((current) => ({
       ...current,
@@ -113,32 +126,28 @@ export function downloadSignal(uuid: string): DownloadSignal {
   }
 
   function settleTransfer(transfer: DownloadTransfer, status: 'downloaded' | 'failed'): void {
-    state.update((current) => ({
-      ...current,
-      files: (status === 'failed'
+    const filename = transfer.file.encFilename;
+    const failed = status === 'failed';
+    const error = failed ? 'Could not download this file. Select Download to try again.' : null;
+
+    state.update((current) => {
+      const files = current.files.map((file) =>
+        file.encFilename === filename ? { ...file, downloading: false, error } : file,
+      );
+
+      return {
+        ...current,
+        files: failed
           ? [
-            ...current.files.filter((file) => file.encFilename === transfer.file.encFilename),
-            ...current.files.filter((file) => file.encFilename !== transfer.file.encFilename),
+            ...files.filter((file) => file.encFilename === filename),
+            ...files.filter((file) => file.encFilename !== filename),
           ]
-          : current.files
-      ).map((file) =>
-        file.encFilename === transfer.file.encFilename
-          ? {
-            ...file,
-            downloading: false,
-            error:
-              status === 'failed'
-                ? 'Could not download this file. Select Download to try again.'
-                : null,
-          }
-          : file,
-      ),
-      transfers: current.transfers.map((entry) =>
-        entry.id === transfer.id
-          ? { ...entry, fraction: status === 'downloaded' ? 1 : 0, status }
-          : entry,
-      ),
-    }));
+          : files,
+        transfers: current.transfers.map((entry) =>
+          entry.id === transfer.id ? { ...entry, fraction: failed ? 0 : 1, status } : entry,
+        ),
+      };
+    });
   }
 
   function saveFile(response: HttpResponse<Blob>, file: DownloadItem): void {
@@ -205,34 +214,31 @@ export function downloadSignal(uuid: string): DownloadSignal {
       ],
     });
 
-    from(transfers)
-      .pipe(
-        concatMap((transfer) =>
-          defer(() => {
-            updateProgress(transfer, { type: HttpEventType.DownloadProgress, loaded: 0 });
-            return filesApi.downloadFileEvents(uuid, transfer.file.encFilename);
-          }).pipe(
-            tap((event) => {
-              if (event.type === HttpEventType.DownloadProgress) {
-                updateProgress(transfer, event);
-              }
-            }),
-            first((event): event is HttpResponse<Blob> => event.type === HttpEventType.Response),
-            tap((response) => {
-              saveFile(response, transfer.file);
-              settleTransfer(transfer, 'downloaded');
-            }),
-            retry(1),
-            catchError(() => {
-              settleTransfer(transfer, 'failed');
-              return EMPTY;
-            }),
-            concatWith(timer(250).pipe(ignoreElements())),
-          ),
-        ),
-        takeUntilDestroyed(destroyRef),
-      )
-      .subscribe();
+    from(transfers).pipe(concatMap(downloadFile), takeUntilDestroyed(destroyRef)).subscribe();
+  }
+
+  function downloadFile(transfer: DownloadTransfer): Observable<HttpResponse<Blob>> {
+    return defer(() => {
+      updateProgress(transfer, { type: HttpEventType.DownloadProgress, loaded: 0 });
+      return filesApi.downloadFileEvents(uuid, transfer.file.encFilename);
+    }).pipe(
+      tap((event) => {
+        if (event.type === HttpEventType.DownloadProgress) {
+          updateProgress(transfer, event);
+        }
+      }),
+      first((event): event is HttpResponse<Blob> => event.type === HttpEventType.Response),
+      tap((response) => {
+        saveFile(response, transfer.file);
+        settleTransfer(transfer, 'downloaded');
+      }),
+      retry(1),
+      catchError(() => {
+        settleTransfer(transfer, 'failed');
+        return EMPTY;
+      }),
+      concatWith(timer(250).pipe(ignoreElements())),
+    );
   }
 
   function download(file: DownloadItem): void {
@@ -276,23 +282,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
     failedCount: computed(() => state().files.filter((file) => file.error !== null).length),
     loading: computed(() => state().loading),
     downloading,
-    progress: computed(() => {
-      const current = state();
-      if (current.transfers.length === 0) {
-        return 0;
-      }
-
-      let total = 0;
-      let loaded = 0;
-      let complete = true;
-      for (const transfer of current.transfers) {
-        const weight = Math.max(transfer.file.size, 1);
-        total += weight;
-        loaded += weight * transfer.fraction;
-        complete &&= transfer.status === 'downloaded';
-      }
-      return complete ? 100 : Math.min(99, Math.floor((loaded * 100) / total));
-    }),
+    progress: computed(() => transferProgress(state().transfers)),
     error: computed(() => state().error),
     download,
     downloadAll,

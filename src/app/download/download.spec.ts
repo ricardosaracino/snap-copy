@@ -164,6 +164,7 @@ describe('Download', () => {
     expect(downloadButton(report.filename).disabled).toBe(false);
     expect(retryButton()).toBeNull();
     expect(element.querySelector('section')?.getAttribute('aria-busy')).toBe('false');
+    expect(element.textContent).not.toContain('Done');
     http.expectNone(() => true);
   });
 
