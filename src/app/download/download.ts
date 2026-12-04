@@ -6,7 +6,7 @@ import { Card } from '@openng/optimus-ui/card';
 import { ConfirmDialog } from '@openng/optimus-ui/confirmdialog';
 import { DataView } from '@openng/optimus-ui/dataview';
 import { Dialog } from '@openng/optimus-ui/dialog';
-import { ProgressBar, ProgressBarPassThrough } from '@openng/optimus-ui/progressbar';
+import { ProgressBar } from '@openng/optimus-ui/progressbar';
 import NoSleepApp from 'no-sleep-app';
 import { downloadSignal } from './download-signal';
 
@@ -23,7 +23,6 @@ const FILE_SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB'];
   templateUrl: './download.html',
 })
 export class Download {
-
   protected readonly uuid = inject(ActivatedRoute).snapshot.paramMap.get('uuid')!;
 
   protected readonly downloads = downloadSignal(this.uuid);
@@ -31,10 +30,6 @@ export class Download {
   protected readonly hasDownloadedAll = signal(false);
 
   protected downloadDialogVisible = signal(false);
-
-  protected readonly progressBarOptions: ProgressBarPassThrough = {
-    value: { class: 'transition-none' },
-  };
 
   private readonly confirmation = inject(ConfirmationService);
 
@@ -58,7 +53,6 @@ export class Download {
   }
 
   protected onDownloadAll(): void {
-
     if (
       this.downloads.loading() ||
       this.downloads.downloading() ||
@@ -84,7 +78,6 @@ export class Download {
   }
 
   protected startDownloadBatch(retryFailed = false): void {
-
     if (
       this.destroyRef.destroyed ||
       this.downloads.loading() ||
@@ -118,7 +111,6 @@ export class Download {
   }
 
   protected formatSize(bytes: number): string {
-
     if (bytes === 0) {
       return '0 B';
     }
@@ -128,7 +120,6 @@ export class Download {
   }
 
   private stopNoSleep(): void {
-
     this.noSleep?.disable();
     this.noSleep = undefined;
   }

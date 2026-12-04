@@ -1,6 +1,7 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { By } from '@angular/platform-browser';
+import { Router, RouterOutlet } from '@angular/router';
 import { MessageService } from '@openng/optimus-ui/api';
 import { App } from './app';
 import { appConfig } from './app.config';
@@ -71,6 +72,10 @@ describe('App', () => {
     return dialogWithTitle('About Snap Copy');
   }
 
+  function privacyDialog(): HTMLElement | null {
+    return dialogWithTitle('Privacy Statement');
+  }
+
   function supportDialog(): HTMLElement | null {
     return dialogWithTitle('Support');
   }
@@ -114,6 +119,17 @@ describe('App', () => {
     expect(aboutDialog()).not.toBeNull();
     await vi.waitFor(() => expect(document.activeElement).toBe(closeButton()));
     return aboutDialog()!;
+  }
+
+  async function openPrivacy(): Promise<HTMLElement> {
+    const menu = await openMenu();
+    menu.querySelector<HTMLAnchorElement>('[aria-label="Privacy Statement"] a')!.click();
+    await fixture.whenStable();
+    expect(privacyDialog()).not.toBeNull();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(dialogButton(privacyDialog()!, 'Close')),
+    );
+    return privacyDialog()!;
   }
 
   async function openSupport(source: 'header' | 'footer' = 'footer'): Promise<HTMLElement> {
@@ -189,10 +205,11 @@ describe('App', () => {
     expect(button.querySelector('.pi-ellipsis-v')?.getAttribute('aria-hidden')).toBe('true');
     expect(optionsMenu()).toBeNull();
     expect(aboutDialog()).toBeNull();
+    expect(privacyDialog()).toBeNull();
     expect(supportDialog()).toBeNull();
   });
 
-  it('opens the controlled menu with About and Support actions', async () => {
+  it('opens the controlled menu with About, Privacy Statement, and Support actions', async () => {
     const menu = await openMenu();
 
     expect(optionsButton().getAttribute('aria-expanded')).toBe('true');
@@ -201,11 +218,75 @@ describe('App', () => {
       Array.from(menu.querySelectorAll('[role="menuitem"]'), (item) =>
         item.getAttribute('aria-label'),
       ),
-    ).toEqual(['About', 'Support']);
+    ).toEqual(['About', 'Privacy Statement', 'Support']);
     expect(document.activeElement).toBe(menu);
     expect(aboutDialog()).toBeNull();
+    expect(privacyDialog()).toBeNull();
     expect(supportDialog()).toBeNull();
   });
+
+  it('opens a labeled Privacy Statement modal from the menu', async () => {
+    const dialog = await openPrivacy();
+
+    expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe(
+      'Privacy Statement',
+    );
+    expect(dialog.querySelector('app-privacy-statement')).not.toBeNull();
+    expect(optionsMenu()).toBeNull();
+    expect(optionsButton().getAttribute('aria-expanded')).toBe('false');
+    expect(aboutDialog()).toBeNull();
+    expect(supportDialog()).toBeNull();
+    expect(window.open).not.toHaveBeenCalled();
+  });
+
+  it.each(['Enter', 'Space'] as const)(
+    'opens Privacy Statement using arrow navigation and %s',
+    async (code) => {
+      const menu = await openMenu();
+      menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', code: 'End', bubbles: true }));
+      await fixture.whenStable();
+      menu.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', code: 'ArrowUp', bubbles: true }),
+      );
+      await fixture.whenStable();
+
+      const activeItem = document.getElementById(menu.getAttribute('aria-activedescendant')!);
+      expect(activeItem?.getAttribute('aria-label')).toBe('Privacy Statement');
+      menu.dispatchEvent(
+        new KeyboardEvent('keydown', { key: code === 'Space' ? ' ' : code, code, bubbles: true }),
+      );
+      await fixture.whenStable();
+
+      expect(privacyDialog()).not.toBeNull();
+      expect(optionsMenu()).toBeNull();
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(dialogButton(privacyDialog()!, 'Close')),
+      );
+    },
+  );
+
+  it.each(['Close', 'header close', 'Escape', 'backdrop'] as const)(
+    'dismisses Privacy Statement with %s, restores focus, and supports reopening',
+    async (action) => {
+      const dialog = await openPrivacy();
+
+      if (action === 'Close') {
+        dialogButton(dialog, 'Close').click();
+      } else if (action === 'header close') {
+        dialog.querySelector<HTMLButtonElement>('[aria-label="Close Privacy Statement"]')!.click();
+      } else if (action === 'Escape') {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      } else {
+        dialog.parentElement!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      }
+      await fixture.whenStable();
+
+      expect(privacyDialog()).toBeNull();
+      expect(document.activeElement).toBe(optionsButton());
+      expect(optionsButton().getAttribute('aria-expanded')).toBe('false');
+      await openPrivacy();
+    },
+  );
 
   it.each(['header', 'footer'] as const)('opens the support form from the %s', async (source) => {
     const dialog = await openSupport(source);
@@ -587,7 +668,7 @@ describe('App', () => {
   );
 
   it.each(['/', '/download/shared-group'])(
-    'opens and closes About and Support without leaving %s',
+    'opens and closes About, Privacy Statement, and Support without leaving %s',
     async (route) => {
       const router = TestBed.inject(Router);
       await router.navigateByUrl(route);
@@ -598,12 +679,27 @@ describe('App', () => {
       }
       await fixture.whenStable();
 
+      const outlet = fixture.debugElement.query(By.directive(RouterOutlet))
+        .componentInstance as RouterOutlet;
+      const transferComponent = outlet.component;
+
       await openAbout();
       closeButton().click();
       await fixture.whenStable();
 
       expect(router.url).toBe(route);
       expect(aboutDialog()).toBeNull();
+      expect(document.activeElement).toBe(optionsButton());
+
+      const privacy = await openPrivacy();
+      expect(router.url).toBe(route);
+      expect(outlet.component).toBe(transferComponent);
+      dialogButton(privacy, 'Close').click();
+      await fixture.whenStable();
+
+      expect(router.url).toBe(route);
+      expect(outlet.component).toBe(transferComponent);
+      expect(privacyDialog()).toBeNull();
       expect(document.activeElement).toBe(optionsButton());
 
       const support = await openSupport();

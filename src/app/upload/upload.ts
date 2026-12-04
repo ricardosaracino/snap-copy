@@ -7,10 +7,9 @@ import {
   FileSelectEvent,
   FileUpload,
   FileUploadHandlerEvent,
-  FileUploadPassThrough,
   RemoveUploadedFileEvent,
 } from '@openng/optimus-ui/fileupload';
-import { ProgressBar, ProgressBarPassThrough } from '@openng/optimus-ui/progressbar';
+import { ProgressBar } from '@openng/optimus-ui/progressbar';
 import { Toast } from '@openng/optimus-ui/toast';
 import { QRCodeComponent } from 'angularx-qrcode';
 import { v4 as uuidv4 } from 'uuid';
@@ -46,27 +45,16 @@ export class Upload {
     () => new Set(this.upload.results().map((result) => result.file)),
   );
 
-  protected readonly downloadUrl = new URL(
-    `download/${encodeURIComponent(this.uuid)}`,
-    inject(DOCUMENT).baseURI,
-  ).href;
+  private readonly document = inject(DOCUMENT);
+
+  // Only evaluated when the browser opens the QR dialog, never during prerendering.
+  protected readonly downloadUrl = computed(
+    () => new URL(`download/${encodeURIComponent(this.uuid)}`, this.document.baseURI).href,
+  );
 
   protected uploadedCount = 0;
 
   protected downloadDialogVisible = signal(false);
-
-  protected readonly progressBarOptions: ProgressBarPassThrough = {
-    value: { class: 'transition-none' },
-  };
-
-  protected readonly fileUploadOptions: FileUploadPassThrough = {
-    header: { class: 'flex-wrap px-8 pt-8' },
-    pcProgressBar: {
-      root: {
-        style: { display: 'none' },
-      },
-    },
-  };
 
   protected readonly retryButtonOptions = computed(() => ({
     disabled: this.upload.deleting() || this.upload.failures().length === 0,

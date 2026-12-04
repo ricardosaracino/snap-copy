@@ -12,6 +12,47 @@ npm run build
 scp -r dist/snap-copy/browser/* root@snapcopy.duckdns.org:/var/www/snapcopy/ui/
 ```
 
+Deploy the complete browser output, including both `index.html` and `index.csr.html`. The homepage
+is prerendered into `index.html`; download links render in the browser using `index.csr.html`.
+
+### Production routing
+
+In the existing `server` block in `/etc/nginx/conf.d/snapcopy.conf`, use the following UI routing
+alongside the existing `/api/` proxy configuration:
+
+```nginx
+root /var/www/snapcopy/ui;
+index index.html;
+
+location / {
+  try_files $uri $uri/ /index.csr.html;
+}
+
+location = /index.html {
+  add_header Cache-Control "no-cache";
+}
+
+location = /index.csr.html {
+  add_header Cache-Control "no-cache";
+}
+```
+
+This serves the prerendered homepage at `/` and the client shell for `/download/:uuid` and other
+client routes. Falling back to `/index.html` instead would briefly display the homepage before
+Angular loads the requested route. Both HTML files must use `no-cache` so browsers revalidate them
+after deployments.
+
+Before changing the server configuration, save a backup outside the `/etc/nginx/conf.d/*.conf`
+include pattern. After editing, run these commands on the server to validate and reload Nginx:
+
+```bash
+nginx -t && systemctl reload nginx
+```
+
+Verify that `/` still returns the homepage and that a direct download URL returns the client shell
+without homepage content before JavaScript runs. If validation or verification fails, restore the
+backup, validate it, and reload Nginx again.
+
 ## Development server
 
 To start a local development server, run:

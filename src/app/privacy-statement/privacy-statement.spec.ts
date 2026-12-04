@@ -1,0 +1,37 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { PrivacyStatement } from './privacy-statement';
+
+describe('PrivacyStatement', () => {
+  let fixture: ComponentFixture<PrivacyStatement>;
+  let element: HTMLElement;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({ imports: [PrivacyStatement] }).compileComponents();
+    fixture = TestBed.createComponent(PrivacyStatement);
+    await fixture.whenStable();
+    element = fixture.nativeElement as HTMLElement;
+  });
+
+  it('provides dated, labeled sections for the privacy statement', () => {
+    expect(element.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-04');
+    expect(
+      Array.from(element.querySelectorAll('section'), (section) =>
+        section.querySelector(`#${section.getAttribute('aria-labelledby')}`)?.textContent?.trim(),
+      ),
+    ).toEqual([
+      'Files and sharing',
+      'Storage and deletion',
+      'Security',
+      'Support messages',
+      'Infrastructure and browser data',
+      'Contact and updates',
+    ]);
+  });
+
+  it('provides a working email link for privacy questions', () => {
+    const contact = element.querySelector<HTMLAnchorElement>('a');
+
+    expect(contact?.getAttribute('href')).toBe('mailto:support@snapcopy.cc');
+    expect(contact?.textContent?.trim()).toBe('support@snapcopy.cc');
+  });
+});

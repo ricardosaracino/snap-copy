@@ -1,7 +1,7 @@
 @if (downloads.downloading()) {
   <div class="sticky top-0 z-10">
     <p-progressbar
-      [pt]="progressBarOptions"
+      [pt]="{ value: { class: 'transition-none' } }"
       [showValue]="false"
       [value]="downloads.progress()"
       aria-label="Overall download progress"
@@ -55,10 +55,7 @@
             </div>
 
             <p-confirmdialog
-              (onHide)="
-                !downloadDialogVisible() &&
-                  downloadAllButton.el.nativeElement.querySelector('button')?.focus()
-              "
+              (onHide)="!downloadDialogVisible() && downloadAllButton.el.nativeElement.querySelector('button')?.focus()"
               [draggable]="false"
               [pt]="{ pcCloseButton: { root: { 'aria-label': 'Cancel confirmation' } } }"
               appendTo="body"

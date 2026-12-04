@@ -3,7 +3,7 @@
 @if (upload.uploading()) {
   <div class="sticky top-0 z-10">
     <p-progressbar
-      [pt]="progressBarOptions"
+      [pt]="{ value: { class: 'transition-none' } }"
       [showValue]="false"
       [value]="upload.progress()"
       aria-label="Overall upload progress"
@@ -17,6 +17,16 @@
   aria-label="Uploads"
   class="mx-auto w-full max-w-6xl p-5"
 >
+  <header class="mb-6">
+    <h1 class="m-0 text-2xl font-semibold text-balance sm:text-3xl">
+      Send files from your computer to your phone with a QR code.
+    </h1>
+    <p class="mt-3 mb-0 text-muted-color">
+      Upload, scan, and download with SnapCopy. No account required. Files stay available for up to
+      one hour.
+    </p>
+  </header>
+
   <p-fileupload
     #uploader
     (drop)="$event.preventDefault()"
@@ -27,7 +37,10 @@
     [customUpload]="true"
     [disabled]="upload.deleting()"
     [multiple]="true"
-    [pt]="fileUploadOptions"
+    [pt]="{
+      header: { class: 'flex-wrap px-8 pt-8' },
+      pcProgressBar: { root: { style: { display: 'none' } } },
+    }"
     [showCancelButton]="false"
     [uploadButtonProps]="retryButtonOptions()"
     maxFileSize="100000000"
@@ -60,7 +73,7 @@
         @if (downloadDialogVisible()) {
           <div class="flex flex-col items-center gap-4">
             <qrcode
-              [qrdata]="downloadUrl"
+              [qrdata]="downloadUrl()"
               [width]="256"
               aria-label="QR code for the download link"
               class="block w-full max-w-64 [&_svg]:h-auto [&_svg]:w-full"
@@ -68,12 +81,12 @@
               role="img"
             />
             <a
-              [href]="downloadUrl"
+              [href]="downloadUrl()"
               aria-label="Open download page in a new tab"
               class="w-full text-center text-primary underline underline-offset-4 wrap-anywhere"
               rel="noopener noreferrer"
               target="_blank"
-            >{{ downloadUrl }}</a
+            >{{ downloadUrl() }}</a
             >
           </div>
         }
@@ -112,9 +125,7 @@
             />
           </div>
           <button
-            (click)="
-              completed ? uploader.removeUploadedFile(index) : uploader.remove($event, index)
-            "
+            (click)="completed ? uploader.removeUploadedFile(index) : uploader.remove($event, index)"
             [attr.aria-label]="'Remove ' + file.name"
             [disabled]="upload.uploading() || upload.deleting()"
             [rounded]="true"
@@ -131,15 +142,32 @@
 
     <ng-template #empty>
       <div class="p-4">
-        <div>
-          Drag and drop your files here to upload them. Files are available to download for up to
-          one hour.
-        </div>
-        <div class="pt-2">
-          Once your files are uploaded, click Download. Scan the QR code to download the files on
-          your phone, or share the download link.
-        </div>
+        <div class="pb-6">Drag and drop your files here to upload them.</div>
       </div>
     </ng-template>
   </p-fileupload>
+
+  <section aria-labelledby="how-it-works" class="mt-8">
+    <h2 class="m-0 text-xl font-semibold" id="how-it-works">How it works</h2>
+    <ol class="mt-4 mb-0 grid list-inside list-decimal gap-4 p-0 sm:grid-cols-3">
+      <li>
+        <span class="font-semibold">Upload</span>
+        <p class="mt-2 mb-0 text-muted-color">
+          Choose or drag files onto SnapCopy. Uploads start automatically.
+        </p>
+      </li>
+      <li>
+        <span class="font-semibold">Scan</span>
+        <p class="mt-2 mb-0 text-muted-color">
+          Select Download after uploading, then scan the QR code with your phone's camera.
+        </p>
+      </li>
+      <li>
+        <span class="font-semibold">Download</span>
+        <p class="mt-2 mb-0 text-muted-color">
+          Open the link on your phone and download your files. You can also share the download link.
+        </p>
+      </li>
+    </ol>
+  </section>
 </section>

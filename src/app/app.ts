@@ -12,6 +12,7 @@ import { Textarea } from '@openng/optimus-ui/textarea';
 import { Toast } from '@openng/optimus-ui/toast';
 import { Toolbar } from '@openng/optimus-ui/toolbar';
 import { emailSignal } from './email/email-signal';
+import { PrivacyStatement } from './privacy-statement/privacy-statement';
 
 @Component({
   host: {
@@ -26,6 +27,7 @@ import { emailSignal } from './email/email-signal';
     Menu,
     Menubar,
     NgOptimizedImage,
+    PrivacyStatement,
     ReactiveFormsModule,
     RouterOutlet,
     Textarea,
@@ -40,6 +42,8 @@ import { emailSignal } from './email/email-signal';
 export class App {
 
   protected aboutVisible = signal(false);
+
+  protected readonly privacyVisible = signal(false);
 
   protected readonly supportVisible = signal(false);
 
@@ -57,10 +61,11 @@ export class App {
 
   protected readonly showAbout = () => this.aboutVisible.set(true);
 
+  protected readonly showPrivacy = () => this.privacyVisible.set(true);
+
   protected readonly showSupport = () => this.supportVisible.set(true);
 
   protected async onSupportSubmit(element: HTMLFormElement): Promise<void> {
-
     if (this.supportMail.sending()) {
       return;
     }
