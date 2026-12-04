@@ -2,8 +2,8 @@ import { HttpErrorResponse, HttpEventType, HttpRequest, HttpResponse, provideHtt
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { EMPTY, Observable, of, take } from 'rxjs';
-import { FilesApi } from '../api/files-api';
-import { UploadFileResponse } from '../api/files-api.models';
+import { Api } from '../api/api';
+import { UploadFileResponse } from '../api/api.models';
 import { UploadOutcome, UploadSignal, uploadSignal } from './upload-signal';
 
 describe('uploadSignal', () => {
@@ -75,7 +75,7 @@ describe('uploadSignal', () => {
     expect(uploads.uploading()).toBe(true);
     expect(uploads.uploaded()).toBe(false);
     expect(uploads.results()).toEqual([
-      { status: 'uploaded', file: first, encFilename: 'YS50eHQ', filename: 'a.txt' },
+      { status: 'uploaded', file: first, encFilename: 'YS50eHQ' },
     ]);
 
     succeed(second.name);
@@ -83,8 +83,8 @@ describe('uploadSignal', () => {
     expect(uploads.uploaded()).toBe(true);
     expect(uploads.failures()).toEqual([]);
     expect(outcomes).toEqual([
-      { status: 'uploaded', file: first, encFilename: 'YS50eHQ', filename: 'a.txt' },
-      { status: 'uploaded', file: second, encFilename: 'Yi50eHQ', filename: 'b.txt' },
+      { status: 'uploaded', file: first, encFilename: 'YS50eHQ' },
+      { status: 'uploaded', file: second, encFilename: 'Yi50eHQ' },
     ]);
   });
 
@@ -338,8 +338,7 @@ describe('uploadSignal', () => {
     }
     expect(uploads.uploading()).toBe(true);
     expect(uploads.failures()).toHaveLength(1);
-    expect(uploads.failures()[0].file).toBe(first);
-    expect(uploads.failures()[0].error).toBeInstanceOf(HttpErrorResponse);
+    expect(uploads.failures()[0]).toEqual({ status: 'failed', file: first });
 
     succeed('b.txt');
     succeed('c.txt');
@@ -356,7 +355,7 @@ describe('uploadSignal', () => {
   it.each(['empty body', 'no response', 'thrown error'] as const)(
     'continues uploading after an invalid response or request error (%s)',
     (failure) => {
-      const uploadFile = vi.spyOn(TestBed.inject(FilesApi), 'uploadFileEvents');
+      const uploadFile = vi.spyOn(TestBed.inject(Api), 'uploadFileEvents');
       for (let attempt = 0; attempt < 2; attempt++) {
         uploadFile.mockImplementationOnce(() => {
           if (failure === 'thrown error') {
@@ -647,9 +646,7 @@ describe('uploadSignal', () => {
     const encFilename = 'csOpc3Vtw6kudHh0';
     uploads.upload([file]).subscribe();
     http.expectOne(isUploadOf(file.name)).flush({ encFilename, filename: file.name });
-    expect(uploads.results()).toEqual([
-      { status: 'uploaded', file, encFilename, filename: file.name },
-    ]);
+    expect(uploads.results()).toEqual([{ status: 'uploaded', file, encFilename }]);
 
     const next = vi.fn();
     const deletion = uploads.deleteUploadedFile(file);
@@ -841,7 +838,7 @@ describe('uploadSignal', () => {
 
   it('honors early unsubscribe even when a request completes synchronously', () => {
     const uploadFile = vi
-      .spyOn(TestBed.inject(FilesApi), 'uploadFileEvents')
+      .spyOn(TestBed.inject(Api), 'uploadFileEvents')
       .mockReturnValue(
         of(new HttpResponse({ body: { encFilename: 'YS50eHQ', filename: 'a.txt' } })),
       );

@@ -2,9 +2,9 @@ import { HttpEventType, HttpResponse, provideHttpClient } from '@angular/common/
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
+import { Api } from '../api/api';
 import { API_BASE_URL } from '../api/api-base-url';
-import { FilesApi } from '../api/files-api';
-import { FileListItem } from '../api/files-api.models';
+import { FileListItem } from '../api/api.models';
 import { DownloadSignal, downloadSignal } from './download-signal';
 
 describe('downloadSignal', () => {
@@ -107,7 +107,6 @@ describe('downloadSignal', () => {
     http.expectOne(`${prefix}/download/group%2Fone`).flush({ files: [photo, report] });
 
     expect(downloads.files()[0].thumbnailSrc).toBe(`${prefix}${photo.thumbnailUrl}`);
-    expect(downloads.files()[0].thumbnailUrl).toBe(photo.thumbnailUrl);
     expect(downloads.files()[1].thumbnailSrc).toBeNull();
   });
 
@@ -474,12 +473,10 @@ describe('downloadSignal', () => {
     vi.useFakeTimers();
     loadFiles();
     const progressAtStart: number[] = [];
-    const download = vi
-      .spyOn(TestBed.inject(FilesApi), 'downloadFileEvents')
-      .mockImplementation(() => {
-        progressAtStart.push(downloads.progress());
-        return of(new HttpResponse({ body: new Blob(['file']) }));
-      });
+    const download = vi.spyOn(TestBed.inject(Api), 'downloadFileEvents').mockImplementation(() => {
+      progressAtStart.push(downloads.progress());
+      return of(new HttpResponse({ body: new Blob(['file']) }));
+    });
 
     downloads.downloadAll();
 

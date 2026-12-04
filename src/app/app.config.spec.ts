@@ -1,8 +1,8 @@
 import { XhrFactory } from '@angular/common';
 import { HttpEvent, HttpEventType } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { FilesApi } from './api/files-api';
-import { UploadFileResponse } from './api/files-api.models';
+import { Api } from './api/api';
+import { UploadFileResponse } from './api/api.models';
 import { appConfig } from './app.config';
 
 describe('HTTP configuration', () => {
@@ -17,7 +17,7 @@ describe('HTTP configuration', () => {
     });
     vi.spyOn(TestBed.inject(XhrFactory), 'build').mockReturnValue(xhr);
     const events: HttpEvent<UploadFileResponse>[] = [];
-    const subscription = TestBed.inject(FilesApi)
+    const subscription = TestBed.inject(Api)
       .uploadFileEvents('group', new File(['contents'], 'file.txt'))
       .subscribe((event) => events.push(event));
 

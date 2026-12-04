@@ -17,21 +17,19 @@ import {
   takeUntil,
   tap,
 } from 'rxjs';
-import { FilesApi } from '../api/files-api';
-import { EncodedFilename, UploadFileResponse } from '../api/files-api.models';
+import { Api } from '../api/api';
+import { EncodedFilename, UploadFileResponse } from '../api/api.models';
 import { progressFraction, transferProgress } from '../transfer-progress';
 
 export interface UploadSuccess {
   readonly status: 'uploaded';
   readonly file: File;
   readonly encFilename: EncodedFilename;
-  readonly filename: string;
 }
 
 export interface UploadFailure {
   readonly status: 'failed';
   readonly file: File;
-  readonly error: unknown;
 }
 
 export type UploadOutcome = UploadSuccess | UploadFailure;
@@ -67,8 +65,11 @@ interface UploadTransfer {
 
 /** Create in a component injection context. Selections share one sequential upload queue. */
 export function uploadSignal(uuid: string): UploadSignal {
-  const filesApi = inject(FilesApi);
+
+  const api = inject(Api);
+
   const destroyRef = inject(DestroyRef);
+
   const queue = new Subject<Observable<unknown>>();
 
   const state = signal<UploadState>({
@@ -130,7 +131,7 @@ export function uploadSignal(uuid: string): UploadSignal {
   function uploadFile(transfer: UploadTransfer): Observable<UploadOutcome> {
     return defer(() => {
       updateProgress(transfer, { type: HttpEventType.UploadProgress, loaded: 0 });
-      return filesApi.uploadFileEvents(uuid, transfer.file);
+      return api.uploadFileEvents(uuid, transfer.file);
     }).pipe(
       tap((event) => {
         if (event.type === HttpEventType.UploadProgress) {
@@ -148,13 +149,10 @@ export function uploadSignal(uuid: string): UploadSignal {
           status: 'uploaded',
           file: transfer.file,
           encFilename: response.body.encFilename,
-          filename: response.body.filename,
         };
       }),
       retry(1),
-      catchError((error: unknown) =>
-        of<UploadOutcome>({ status: 'failed', file: transfer.file, error }),
-      ),
+      catchError(() => of<UploadOutcome>({ status: 'failed', file: transfer.file })),
       tap((outcome) => {
         state.update((current) => ({
           ...current,
@@ -236,7 +234,7 @@ export function uploadSignal(uuid: string): UploadSignal {
       state.update((current) => ({ ...current, deleting: true }));
 
       return enqueue(
-        defer(() => filesApi.deleteFile(uuid, result.encFilename)).pipe(
+        defer(() => api.deleteFile(uuid, result.encFilename)).pipe(
           catchError((error: unknown) => {
             if (error instanceof HttpErrorResponse && error.status === 404) {
               return of(undefined);

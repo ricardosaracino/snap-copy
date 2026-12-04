@@ -15,12 +15,12 @@ import {
   tap,
   timer,
 } from 'rxjs';
+import { Api } from '../api/api';
 import { API_BASE_URL } from '../api/api-base-url';
-import { FilesApi } from '../api/files-api';
-import { FileListItem } from '../api/files-api.models';
+import { FileListItem } from '../api/api.models';
 import { progressFraction, transferProgress } from '../transfer-progress';
 
-export interface DownloadItem extends FileListItem {
+export interface DownloadItem extends Omit<FileListItem, 'thumbnailUrl'> {
   readonly thumbnailSrc: string | null;
   readonly downloading: boolean;
   readonly error: string | null;
@@ -60,9 +60,13 @@ interface DownloadTransfer {
 
 /** Create in a component injection context. Loads once for the page's fixed UUID. */
 export function downloadSignal(uuid: string): DownloadSignal {
-  const filesApi = inject(FilesApi);
+
+  const api = inject(Api);
+
   const baseUrl = inject(API_BASE_URL).replace(/\/+$/, '');
+
   const document = inject(DOCUMENT);
+
   const destroyRef = inject(DestroyRef);
 
   const state = signal<DownloadState>({
@@ -89,18 +93,16 @@ export function downloadSignal(uuid: string): DownloadSignal {
     }));
   });
 
-  filesApi
+  api
     .listFiles(uuid)
     .pipe(takeUntilDestroyed(destroyRef))
     .subscribe({
       next: ({ files }) =>
         state.update((current) => ({
           ...current,
-          files: files.map((file) => ({
+          files: files.map(({ thumbnailUrl, ...file }) => ({
             ...file,
-            thumbnailSrc: file.thumbnailUrl
-              ? `${baseUrl}/${file.thumbnailUrl.replace(/^\/+/, '')}`
-              : null,
+            thumbnailSrc: thumbnailUrl ? `${baseUrl}/${thumbnailUrl.replace(/^\/+/, '')}` : null,
             downloading: false,
             error: null,
           })),
@@ -220,7 +222,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
   function downloadFile(transfer: DownloadTransfer): Observable<HttpResponse<Blob>> {
     return defer(() => {
       updateProgress(transfer, { type: HttpEventType.DownloadProgress, loaded: 0 });
-      return filesApi.downloadFileEvents(uuid, transfer.file.encFilename);
+      return api.downloadFileEvents(uuid, transfer.file.encFilename);
     }).pipe(
       tap((event) => {
         if (event.type === HttpEventType.DownloadProgress) {
@@ -292,6 +294,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
 }
 
 function attachmentFilename(disposition: string | null, fallback: string): string {
+
   if (!disposition) {
     return fallback;
   }

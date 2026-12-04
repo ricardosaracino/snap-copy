@@ -973,6 +973,7 @@ describe('Upload', () => {
   );
 
   it('ignores an empty selection and uploads dropped files through onSelect', async () => {
+    expect(element.querySelector('section')?.getAttribute('aria-label')).toBe('Uploads');
     expect(messages.add).not.toHaveBeenCalled();
     select();
     await fixture.whenStable();

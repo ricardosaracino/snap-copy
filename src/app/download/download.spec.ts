@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import NoSleepApp from 'no-sleep-app';
-import { FileListItem } from '../api/files-api.models';
+import { FileListItem } from '../api/api.models';
 import { appConfig } from '../app.config';
 import { Download } from './download';
 
@@ -144,6 +144,7 @@ describe('Download', () => {
   }
 
   it('announces loading and renders DataView rows with previews, names, and labeled downloads', async () => {
+    expect(element.querySelector('section')?.getAttribute('aria-label')).toBe('Downloads');
     expect(element.querySelector('[role="status"]')?.textContent).toContain('Loading files');
     expect(element.querySelector('section')?.getAttribute('aria-busy')).toBe('true');
     await showFiles();

@@ -22,35 +22,34 @@ npm start
 
 Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
 
-## File API client
+## API client
 
-`FilesApi` in `src/app/api/files-api.ts` implements the Snap Copy File API contract from
-`snap-copy-api/openapi.yaml`. Inject it into a component or service to use these operations:
+`Api` in `src/app/api/api.ts` provides the file transfer and support email operations used by the app,
+following `snap-copy-api/openapi.yaml`. Request and response types are exported from `src/app/api/api.models.ts`.
+Inject the shared client into a component or service to use these operations:
 
 | Method                                  | Result                                                                                        |
 |-----------------------------------------|-----------------------------------------------------------------------------------------------|
-| `uploadFile(uuid, file)`                | `Observable<UploadFileResponse>` containing `encFilename` and the original `filename`         |
 | `uploadFileEvents(uuid, file)`          | `Observable<HttpEvent<UploadFileResponse>>` containing upload progress and the final response |
 | `listFiles(uuid)`                       | `Observable<ListFilesResponse>` containing file metadata, or an empty `files` array           |
-| `downloadFile(uuid, encFilename)`       | `Observable<HttpResponse<Blob>>` containing file bytes and response headers                   |
 | `downloadFileEvents(uuid, encFilename)` | `Observable<HttpEvent<Blob>>` containing download progress and the final response             |
-| `getThumbnail(uuid, encFilename)`       | `Observable<HttpResponse<Blob>>` containing WebP preview bytes and response headers           |
 | `deleteFile(uuid, encFilename)`         | `Observable<void>` emitting `undefined` after deletion succeeds                               |
+| `sendSupportEmail(request)`             | `Observable<SendSupportEmailResponse>` containing `{ sent: true }` after SMTP acceptance      |
 
 For example, within an Angular injection context:
 
 ```typescript
 import { inject } from '@angular/core';
-import { FilesApi } from './api/files-api';
+import { Api } from './api/api';
 
-const filesApi = inject(FilesApi);
-filesApi.listFiles('your-group').subscribe(({ files }) => console.log(files));
+const api = inject(Api);
+api.listFiles('your-group').subscribe(({ files }) => console.log(files));
 ```
 
 Requests are sent when their Observables are subscribed to. Pass the same original, nonempty
-grouping identifier to every operation; it can be any string and does not have to be a UUID.
+grouping identifier to every file operation; it can be any string and does not have to be a UUID.
 The client URL-encodes it as one path segment. Pass `encFilename` tokens returned by upload or listing
-directly to `downloadFile`, `downloadFileEvents`, `getThumbnail`, or `deleteFile`; do not decode or
+directly to `downloadFileEvents` or `deleteFile`; do not decode or
 Base64URL-encode them again. The separate `filename` field is the original UTF-8 display name,
 including its extension.
 
@@ -60,7 +59,7 @@ file. `thumbnailUrl` is null when no preview is available.
 
 Uploads accept a browser `File`, including an empty file, and preserve its original filename.
 The client sends the multipart field `file` and lets the browser supply the multipart boundary.
-`uploadFileEvents` also exposes upload progress and requires an HttpClient configured with `withXhr()`.
+`uploadFileEvents` exposes upload progress and requires an HttpClient configured with `withXhr()`.
 Uploading the same filename to the same group replaces the stored file. Download responses retain
 `Content-Disposition` (including Unicode `filename*`) and `Content-Length`; the caller handles
 saving the Blob and choosing the attachment name.
@@ -70,25 +69,53 @@ The download page uses [downloadSignal](src/app/download/download-signal.ts) to 
 retain the order returned by the server. Files download one at a time, with a 250 ms pause between
 attempts after either success or failure. A failed file does not stop the remaining downloads.
 
-`downloadFileEvents` also exposes download progress. The download page displays file sizes and
+`downloadFileEvents` exposes download progress. The download page displays file sizes and
 weights overall progress by each file's listed size, using event totals when available to measure
 each transfer's fraction. Progress reaches 100% only after all transfers succeed. Overlapping
 downloads share progress; starting another download while idle resets it. Failed downloads remain
 retryable on their own rows.
 
-Thumbnail URLs are stable and the server sends `Cache-Control: no-store`. `getThumbnail` makes a
-plain GET request for the current preview. The client returns `thumbnailUrl` unchanged; when using
-it directly, resolve it against the API origin and include any reverse-proxy mount, such as
-`/api/thumbnail/...` with the default development proxy.
+Thumbnail URLs are stable and the server sends `Cache-Control: no-store`. File listings return
+`thumbnailUrl` unchanged. The download page resolves it against the configured API base URL and
+loads previews directly through image elements, such as `/api/thumbnail/...` with the default
+development proxy. Only the resolved `thumbnailSrc` is kept in download state.
 
 `deleteFile` sends a bodyless DELETE request and emits `undefined` before completing after HTTP 204.
 Missing files, including repeated deletions, return HTTP 404 and propagate as errors.
 
-Errors propagate as Angular `HttpErrorResponse` values. Upload, listing, and deletion error bodies
-follow the `ApiError` interface. Download and thumbnail errors can contain that JSON as a Blob
-because the request uses `responseType: 'blob'`; callers displaying an error message should read
-and parse that Blob.
+Errors propagate as Angular `HttpErrorResponse` values. Upload, listing, deletion, and email error
+bodies contain `statusCode`, `message`, and an optional `error` string. Download errors can contain
+that JSON as a Blob because the request uses `responseType: 'blob'`; callers displaying an error
+message should read and parse that Blob.
 The client does not require authentication.
+
+### Support email
+
+`sendSupportEmail` posts a `SendSupportEmailRequest` containing `from`, `subject`, and `body` to
+`/mail`, using the same API base URL as file operations. All three fields are required strings:
+`from` is a single email address, and `subject` and `body` must contain non-whitespace text.
+The server trims `from` and `subject`, preserves message whitespace and line breaks, and handles
+HTML escaping. Send raw text without URL-encoding or HTML-encoding it.
+
+```typescript
+api
+  .sendSupportEmail({
+    from: 'user@example.com',
+    subject: 'Upload issue',
+    body: 'My upload failed.\nPlease help.',
+  })
+  .subscribe(({ sent }) => console.log(sent));
+```
+
+The server controls the sending address and support recipient; `from` becomes the reply address.
+A successful response is `{ sent: true }`, meaning the SMTP server accepted the message; it does not
+confirm inbox delivery. Invalid input returns HTTP 400, and SMTP failures return HTTP 502. The client
+does not retry email requests automatically.
+
+The Support dialog uses [emailSignal](src/app/email/email-signal.ts) to track sending state and
+prevent overlapping attempts. Its reactive form keeps the current inputs after a failure for a
+manual retry. Closing resets all fields to empty. Success closes the dialog and shows a confirmation
+toast after the send result confirms acceptance.
 
 ### API base URL
 

@@ -1,19 +1,19 @@
 @if (downloads.downloading()) {
   <div class="sticky top-0 z-10">
     <p-progressbar
-      class="absolute inset-x-0 top-0 z-10 h-1 rounded-none"
-      aria-label="Overall download progress"
-      [value]="downloads.progress()"
-      [showValue]="false"
       [pt]="progressBarOptions"
+      [showValue]="false"
+      [value]="downloads.progress()"
+      aria-label="Overall download progress"
+      class="absolute inset-x-0 top-0 z-10 h-1 rounded-none"
     />
   </div>
 }
 
 <section
-  class="mx-auto w-full max-w-6xl p-5"
-  aria-labelledby="downloads-heading"
   [attr.aria-busy]="downloads.loading()"
+  aria-label="Downloads"
+  class="mx-auto w-full max-w-6xl p-5"
 >
   @if (downloads.loading()) {
     <p class="text-muted-color" role="status">Loading files…</p>
@@ -21,11 +21,7 @@
     <p class="text-red-400" role="alert">{{ error }}</p>
   } @else {
     <p-card class="rounded-lg border border-surface-700">
-      <p-dataview
-        [value]="downloads.files()"
-        layout="list"
-        emptyMessage="No files are available for this link."
-      >
+      <p-dataview [value]="downloads.files()" emptyMessage="No files are available for this link.">
         <ng-template #list let-files>
           @if (files.length > 0) {
             <div class="flex flex-wrap items-center justify-between gap-4 p-4">
@@ -34,57 +30,53 @@
               <div class="ms-auto flex flex-wrap items-center justify-end gap-2">
                 @if (downloads.failedCount() > 0) {
                   <p-button
-                    class="shrink-0"
-                    label="Retry {{ downloads.failedCount() }} Files"
-                    icon="pi pi-refresh"
-                    ariaLabel="Retry failed files"
-                    [outlined]="true"
-                    [disabled]="downloads.downloading()"
-                    [pt]="{ root: { 'aria-haspopup': 'dialog' } }"
                     (onClick)="startDownloadBatch(true)"
+                    [disabled]="downloads.downloading()"
+                    [outlined]="true"
+                    [pt]="{ root: { 'aria-haspopup': 'dialog' } }"
+                    ariaLabel="Retry failed files"
+                    class="shrink-0"
+                    icon="pi pi-refresh"
+                    label="Retry {{ downloads.failedCount() }} Files"
                   />
                 }
                 <p-button
                   #downloadAllButton
-                  class="shrink-0"
-                  label="Download {{ downloads.files().length }} Files"
-                  icon="pi pi-download"
-                  ariaLabel="Download all files"
-                  [loading]="downloads.downloading()"
-                  [disabled]="downloads.downloading() || downloads.files().length === 0"
-                  [pt]="{ root: { 'aria-haspopup': 'dialog' } }"
                   (onClick)="onDownloadAll()"
+                  [disabled]="downloads.downloading()"
+                  [loading]="downloads.downloading()"
+                  [pt]="{ root: { 'aria-haspopup': 'dialog' } }"
+                  ariaLabel="Download all files"
+                  class="shrink-0"
+                  icon="pi pi-download"
+                  label="Download {{ downloads.files().length }} Files"
                 />
               </div>
             </div>
 
             <p-confirmdialog
-              appendTo="body"
-              defaultFocus="reject"
-              styleClass="w-96 max-w-[calc(100vw-2rem)]"
-              [modal]="true"
-              [draggable]="false"
-              [blockScroll]="true"
-              [closeOnEscape]="true"
-              [pt]="{ pcCloseButton: { root: { 'aria-label': 'Cancel confirmation' } } }"
               (onHide)="
                 !downloadDialogVisible() &&
                   downloadAllButton.el.nativeElement.querySelector('button')?.focus()
               "
+              [draggable]="false"
+              [pt]="{ pcCloseButton: { root: { 'aria-label': 'Cancel confirmation' } } }"
+              appendTo="body"
+              defaultFocus="reject"
+              styleClass="w-96 max-w-[calc(100vw-2rem)]"
             />
 
             <p-dialog
-              header="Downloads finished"
+              (onHide)="downloadAllButton.el.nativeElement.querySelector('button')?.focus()"
               [(visible)]="downloadDialogVisible"
-              [modal]="true"
-              [draggable]="false"
-              [resizable]="false"
               [blockScroll]="true"
-              [closeOnEscape]="true"
+              [draggable]="false"
+              [modal]="true"
+              [resizable]="false"
               appendTo="body"
               closeAriaLabel="Close download summary"
+              header="Downloads finished"
               styleClass="w-96 max-w-[calc(100vw-2rem)]"
-              (onHide)="downloadAllButton.el.nativeElement.querySelector('button')?.focus()"
             >
               @if (downloadDialogVisible()) {
                 <p class="m-0">
@@ -92,22 +84,22 @@
                 </p>
                 <div class="mt-4 flex justify-end">
                   <p-button
-                    label="Done"
-                    [autofocus]="true"
                     (onClick)="downloadDialogVisible.set(false)"
+                    [autofocus]="true"
+                    label="Done"
                   />
                 </div>
               }
             </p-dialog>
 
             <ul
-              class="m-0 list-none divide-y divide-surface-700 p-0"
               aria-label="Downloadable files"
+              class="m-0 list-none divide-y divide-surface-700 p-0"
             >
               @for (file of files; track file.encFilename) {
                 <li
-                  class="flex flex-col gap-4 p-4 sm:flex-row sm:items-center"
                   [attr.aria-busy]="file.downloading"
+                  class="flex flex-col gap-4 p-4 sm:flex-row sm:items-center"
                 >
                   <div class="flex min-w-0 flex-1 items-center gap-4">
                     <div
@@ -115,17 +107,17 @@
                     >
                       @if (file.thumbnailSrc) {
                         <img
-                          class="size-full object-contain"
-                          [src]="file.thumbnailSrc"
                           (error)="downloads.thumbnailFailed(file)"
+                          [src]="file.thumbnailSrc"
                           alt=""
-                          width="64"
+                          class="size-full object-contain"
+                          decoding="async"
                           height="64"
                           loading="lazy"
-                          decoding="async"
+                          width="64"
                         />
                       } @else {
-                        <i class="pi pi-file text-2xl text-muted-color" aria-hidden="true"></i>
+                        <i aria-hidden="true" class="pi pi-file text-2xl text-muted-color"></i>
                       }
                     </div>
                     <div class="min-w-0 flex-1">
@@ -137,13 +129,13 @@
                     </div>
                   </div>
                   <p-button
-                    class="shrink-0 self-end sm:self-auto"
-                    label="Download"
-                    icon="pi pi-download"
-                    [ariaLabel]="'Download ' + file.filename"
-                    [loading]="file.downloading || downloads.downloading()"
-                    [disabled]="file.downloading || downloads.downloading()"
                     (onClick)="downloads.download(file)"
+                    [ariaLabel]="'Download ' + file.filename"
+                    [disabled]="downloads.downloading()"
+                    [loading]="downloads.downloading()"
+                    class="shrink-0 self-end sm:self-auto"
+                    icon="pi pi-download"
+                    label="Download"
                   />
                 </li>
               }

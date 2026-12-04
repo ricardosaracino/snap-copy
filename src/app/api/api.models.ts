@@ -18,8 +18,15 @@ export interface ListFilesResponse {
   files: FileListItem[];
 }
 
-export interface ApiError {
-  statusCode: number;
-  message: string;
-  error?: string;
+export interface SendSupportEmailRequest {
+  /** The user's reply address; the server controls the sender and recipient. */
+  from: string;
+  subject: string;
+  /** Raw text, including its original whitespace and line breaks. */
+  body: string;
+}
+
+export interface SendSupportEmailResponse {
+  /** SMTP acceptance, rather than confirmation of inbox delivery. */
+  sent: true;
 }

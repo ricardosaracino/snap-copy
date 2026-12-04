@@ -30,7 +30,7 @@ export class Download {
 
   protected readonly hasDownloadedAll = signal(false);
 
-  protected readonly downloadDialogVisible = signal(false);
+  protected downloadDialogVisible = signal(false);
 
   protected readonly progressBarOptions: ProgressBarPassThrough = {
     value: { class: 'transition-none' },

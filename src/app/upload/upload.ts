@@ -4,7 +4,6 @@ import { Badge } from '@openng/optimus-ui/badge';
 import { Button, ButtonDirective, ButtonIcon } from '@openng/optimus-ui/button';
 import { Dialog } from '@openng/optimus-ui/dialog';
 import {
-  FileRemoveEvent,
   FileSelectEvent,
   FileUpload,
   FileUploadHandlerEvent,
@@ -61,7 +60,7 @@ export class Upload {
   };
 
   protected readonly fileUploadOptions: FileUploadPassThrough = {
-    header: { class: 'px-8 pt-8' },
+    header: { class: 'flex-wrap px-8 pt-8' },
     pcProgressBar: {
       root: {
         style: { display: 'none' },
@@ -110,10 +109,6 @@ export class Upload {
   protected onRetry(event: FileUploadHandlerEvent): void {
     const failed = new Set(this.upload.failures().map((failure) => failure.file));
     this.uploadFiles(event.files.filter((file) => failed.has(file)));
-  }
-
-  protected onRemove(event: FileRemoveEvent): void {
-    this.upload.dismissFailure(event.file);
   }
 
   protected onRemoveUploadedFile(event: RemoveUploadedFileEvent): void {

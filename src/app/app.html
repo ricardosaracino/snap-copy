@@ -1,16 +1,140 @@
 <nav class="shrink-0" aria-label="Main navigation">
-  <p-menubar class="rounded-none border-0 px-6 py-3" ariaLabel="Main navigation">
+  <p-menubar
+    class="rounded-none border-0 py-3"
+    ariaLabel="Main navigation"
+    [pt]="{ start: { class: 'min-w-0' }, end: { class: 'shrink-0' } }"
+  >
     <ng-template #start>
-      <a href="/" aria-label="Home">
-        <img
-          ngSrc="icon.png"
-          width="32"
-          height="32"
-          alt=""
-        />
+      <a class="shrink-0" href="/" aria-label="Home">
+        <img ngSrc="icon.png" width="32" height="32" alt=""/>
       </a>
 
-      <div class="text-2xl ms-3">Welcome to Snap Copy</div>
+      <div class="ms-3 text-lg sm:text-2xl">Welcome to Snap Copy</div>
+    </ng-template>
+
+    <ng-template #end>
+      <button
+        #optionsButton
+        pButton
+        type="button"
+        severity="secondary"
+        [rounded]="true"
+        [text]="true"
+        aria-label="More options"
+        aria-haspopup="menu"
+        aria-controls="header-options_list"
+        [attr.aria-expanded]="optionsMenu.visible ?? false"
+        (click)="supportOpener = optionsButton; optionsMenu.toggle($event)"
+      >
+        <i pButtonIcon class="pi pi-ellipsis-v" aria-hidden="true"></i>
+      </button>
+
+      <p-menu
+        #optionsMenu
+        [id]="'header-options'"
+        ariaLabel="More options"
+        [model]="[
+          { label: 'About', icon: 'pi pi-info-circle', command: showAbout },
+          { label: 'Support', icon: 'pi pi-question-circle', command: showSupport },
+        ]"
+        [popup]="true"
+        appendTo="body"
+      />
+
+      <p-dialog
+        header="About Snap Copy"
+        [(visible)]="aboutVisible"
+        [modal]="true"
+        [draggable]="false"
+        [resizable]="false"
+        [blockScroll]="true"
+        [dismissableMask]="true"
+        appendTo="body"
+        closeAriaLabel="Close About"
+        styleClass="max-h-[calc(100dvh-2rem)] w-144 max-w-[calc(100vw-2rem)]"
+        (onHide)="optionsButton.focus()"
+      >
+        <p class="m-0 text-muted-color">Share files between devices using a link or QR code.</p>
+
+        @let technologyGroups =
+          [
+            {
+              id: 'frontend',
+              title: 'Frontend',
+              technologies: ['Angular', 'Angular CDK', 'TypeScript', 'RxJS'],
+            },
+            {
+              id: 'interface',
+              title: 'Interface',
+              technologies: [
+                'HTML',
+                'Sass/SCSS',
+                'Tailwind CSS',
+                'Optimus UI and themes',
+                'OpenNG Icons',
+                'Open Sans',
+              ],
+            },
+            {
+              id: 'libraries',
+              title: 'Supporting libraries',
+              technologies: ['angularx-qrcode', 'uuid', 'no-sleep-app'],
+            },
+            {
+              id: 'backend',
+              title: 'Backend',
+              technologies: [
+                'Node.js',
+                'NestJS (configuration and scheduling)',
+                'Express',
+                'Multer',
+                'Sharp',
+              ],
+            },
+            {
+              id: 'infrastructure',
+              title: 'Infrastructure',
+              technologies: ['Cloudflare', 'DigitalOcean', 'Mailtrap'],
+            },
+            {
+              id: 'development',
+              title: 'Development and testing',
+              technologies: [
+                'npm',
+                'Angular CLI',
+                'Nest CLI',
+                'PostCSS',
+                'Vite',
+                'Vitest',
+                'jsdom',
+                'Supertest',
+                'ESLint/angular-eslint',
+                'Stylelint',
+                'Oxlint',
+                'Prettier',
+              ],
+            },
+          ];
+
+        <div class="mt-6 grid gap-6 sm:grid-cols-2">
+          @for (group of technologyGroups; track group.id) {
+            <section [attr.aria-labelledby]="'about-' + group.id">
+              <h2 class="m-0 mb-2 text-base font-semibold" [id]="'about-' + group.id">
+                {{ group.title }}
+              </h2>
+              <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
+                @for (technology of group.technologies; track technology) {
+                  <li class="rounded-md bg-surface-800 px-2 py-1 text-sm">{{ technology }}</li>
+                }
+              </ul>
+            </section>
+          }
+        </div>
+
+        <ng-template #footer>
+          <p-button label="Close" [autofocus]="true" (onClick)="aboutVisible.set(false)"/>
+        </ng-template>
+      </p-dialog>
     </ng-template>
   </p-menubar>
 </nav>
@@ -22,12 +146,9 @@
 </main>
 
 <footer class="shrink-0">
-  <p-toolbar class="rounded-none border-0 px-6 py-3" aria-label="Footer">
-    <ng-template #start>
-      <div class="flex items-center gap-3">
-
-        <div class="text-2xl">Ricardo Saracino</div>
-
+  <p-toolbar class="justify-end rounded-none border-0 py-3" aria-label="Footer">
+    <ng-template #end>
+      <div class="flex flex-wrap items-center justify-end gap-3">
         <a
           pButton
           [rounded]="true"
@@ -50,7 +171,175 @@
         >
           <i pButtonIcon class="pi pi-linkedin" aria-hidden="true"></i>
         </a>
+        <a
+          pButton
+          [rounded]="true"
+          [outlined]="true"
+          href="https://www.facebook.com/profile.php?id=100025263383397"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Facebook profile for Ricardo Saracino (opens in a new tab)"
+        >
+          <i pButtonIcon class="pi pi-facebook" aria-hidden="true"></i>
+        </a>
+        <a
+          pButton
+          [rounded]="true"
+          [outlined]="true"
+          href="https://x.com/ricardosaracino"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="X profile for Ricardo Saracino (opens in a new tab)"
+        >
+          <i pButtonIcon class="pi pi-twitter" aria-hidden="true"></i>
+        </a>
+        <button
+          #supportButton
+          pButton
+          type="button"
+          [rounded]="true"
+          [outlined]="true"
+          aria-label="Email Snap Copy support"
+          aria-haspopup="dialog"
+          (click)="supportOpener = supportButton; showSupport()"
+        >
+          <i pButtonIcon class="pi pi-envelope" aria-hidden="true"></i>
+        </button>
       </div>
     </ng-template>
   </p-toolbar>
 </footer>
+
+<p-toast/>
+
+<p-dialog
+  #supportDialog
+  header="Support"
+  [visible]="supportVisible()"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [blockScroll]="true"
+  [closable]="!supportMail.sending()"
+  [dismissableMask]="true"
+  appendTo="body"
+  closeAriaLabel="Close Support"
+  styleClass="max-h-[calc(100dvh-2rem)] w-144 max-w-[calc(100vw-2rem)]"
+  (onShow)="fromInput.focus()"
+  (onHide)="onSupportHide(supportFormDirective)"
+  (visibleChange)="onSupportVisibleChange($event, supportDialog)"
+>
+  <form
+    #supportFormDirective="ngForm"
+    #supportFormElement
+    class="flex flex-col gap-5"
+    aria-label="Support email"
+    aria-describedby="support-email-hint"
+    [formGroup]="supportForm"
+    [attr.aria-busy]="supportMail.sending()"
+    (ngSubmit)="onSupportSubmit(supportFormElement)"
+  >
+    <p class="m-0 text-muted-color">To: support&#64;snapcopy.cc</p>
+
+    @let fromField = supportForm.controls.from;
+    @let fromInvalid = fromField.touched && fromField.invalid;
+
+    <div class="flex flex-col gap-2">
+      <label for="support-from">Your email</label>
+      <input
+        #fromInput
+        pInputText
+        id="support-from"
+        class="w-full"
+        type="email"
+        autocomplete="email"
+        name="from"
+        required
+        formControlName="from"
+        [class.p-invalid]="fromInvalid"
+        [attr.aria-invalid]="fromInvalid"
+        [attr.aria-describedby]="fromInvalid ? 'support-from-error' : null"
+      />
+      @if (fromInvalid) {
+        <p id="support-from-error" class="m-0 text-sm text-red-400" role="alert">
+          Enter a valid email address.
+        </p>
+      }
+    </div>
+
+    @let subjectField = supportForm.controls.subject;
+    @let subjectInvalid = subjectField.touched && subjectField.invalid;
+
+    <div class="flex flex-col gap-2">
+      <label for="support-subject">Subject</label>
+      <input
+        pInputText
+        id="support-subject"
+        class="w-full"
+        type="text"
+        name="subject"
+        required
+        formControlName="subject"
+        [class.p-invalid]="subjectInvalid"
+        [attr.aria-invalid]="subjectInvalid"
+        [attr.aria-describedby]="subjectInvalid ? 'support-subject-error' : null"
+      />
+      @if (subjectInvalid) {
+        <p id="support-subject-error" class="m-0 text-sm text-red-400" role="alert">
+          Enter a subject.
+        </p>
+      }
+    </div>
+
+    @let bodyField = supportForm.controls.body;
+    @let bodyInvalid = bodyField.touched && bodyField.invalid;
+
+    <div class="flex flex-col gap-2">
+      <label for="support-body">Message</label>
+      <textarea
+        pTextarea
+        id="support-body"
+        class="w-full resize-y"
+        rows="6"
+        name="body"
+        required
+        formControlName="body"
+        [class.p-invalid]="bodyInvalid"
+        [attr.aria-invalid]="bodyInvalid"
+        [attr.aria-describedby]="bodyInvalid ? 'support-body-error' : null"
+      ></textarea>
+      @if (bodyInvalid) {
+        <p id="support-body-error" class="m-0 text-sm text-red-400" role="alert">
+          Enter a message.
+        </p>
+      }
+    </div>
+
+    <p id="support-email-hint" class="m-0 text-sm text-muted-color">
+      Send a message to Snap Copy support. We'll reply to your email address.
+    </p>
+
+    @if (supportMail.error(); as error) {
+      <p id="support-send-error" class="m-0 text-sm text-red-400" role="alert">
+        {{ error }}
+      </p>
+    }
+
+    <div class="flex flex-wrap justify-end gap-3">
+      <p-button
+        type="button"
+        label="Close"
+        severity="secondary"
+        [disabled]="supportMail.sending()"
+        (onClick)="supportVisible.set(false)"
+      />
+      <p-button
+        type="submit"
+        label="Send email"
+        icon="pi pi-envelope"
+        [loading]="supportMail.sending()"
+        [disabled]="supportMail.sending()"
+      />
+    </div>
+  </form>
+</p-dialog>
