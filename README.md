@@ -2,6 +2,41 @@
 
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.2.5.
 
+## Dependency installation
+
+Use npm 11.16.0, as specified by `packageManager` in `package.json`, and install the locked dependencies:
+
+```bash
+npm ci
+```
+
+The committed `allowScripts` policy in `package.json` approves install scripts for all current and
+future versions of these build dependencies:
+
+- `@parcel/watcher`: native file watching used by Angular's build tools and Sass.
+- `esbuild`: the platform-specific build binary used by Angular and Vitest.
+- `lmdb`: the native database used by Angular's build cache.
+- `msgpackr-extract`: native serialization acceleration used through `lmdb`.
+
+Normal installs use these approvals automatically. npm 11.16.0 warns about unreviewed install
+scripts but still runs them by default. If a new package triggers a warning, list pending reviews
+without changing the policy:
+
+```bash
+npm approve-scripts --allow-scripts-pending
+```
+
+Review the listed package's install scripts, then approve the intended package, replacing
+`package-name` below with its name:
+
+```bash
+npm approve-scripts --no-allow-scripts-pin package-name
+```
+
+`--no-allow-scripts-pin` extends the approval to future versions of that package. Commit the updated
+`package.json` so other developers and CI use the same policy. Newly introduced packages need their
+own review. See the [npm approval documentation](https://docs.npmjs.com/cli/v11/commands/npm-approve-scripts/).
+
 ## Deployment
 
 On your local development machine, inside your Angular project:
@@ -9,31 +44,78 @@ On your local development machine, inside your Angular project:
 ```bash
 npm ci
 npm run build
-scp -r dist/snap-copy/browser/* root@snapcopy.duckdns.org:/var/www/snapcopy/ui/
+
+ssh root@ssh.snapcopy.cc 'cd /var/www/snapcopy/ui && find . -mindepth 1 -delete'
+scp -r dist/snap-copy/browser/* root@ssh.snapcopy.cc:/var/www/snapcopy/ui/
 ```
+
+The SSH command clears all contents of `/var/www/snapcopy/ui`, including hidden files, while
+preserving the directory itself. Each command runs only if the preceding command succeeds.
 
 Deploy the complete browser output, including both `index.html` and `index.csr.html`. The homepage
 is prerendered into `index.html`; download links render in the browser using `index.csr.html`.
 
-### Production routing
+Always deploy from `npm run build`. Its `postbuild` step moves executable inline scripts into
+content-hashed `inline-*.js` files alongside the other browser assets. Copy those files too; the
+command above includes them. Direct `ng build`, `npm run watch`, and builds with npm lifecycle
+scripts disabled do not run this step and are not suitable for deployment with the CSP below.
 
-In the existing `server` block in `/etc/nginx/conf.d/snapcopy.conf`, use the following UI routing
-alongside the existing `/api/` proxy configuration:
+### Production Nginx configuration
+
+Cloudflare serves public HTTPS traffic in front of an HTTP-only Nginx 1.20.1 origin. Use the
+following complete site configuration for `/etc/nginx/conf.d/snapcopy.conf`, which is included
+from the existing `http` block in `/etc/nginx/nginx.conf`. Keep the global `mime.types` include
+so that stylesheets, scripts, and other static assets retain their correct content types.
 
 ```nginx
-root /var/www/snapcopy/ui;
-index index.html;
+server {
+  listen 80;
+  server_name snapcopy.cc;
 
-location / {
-  try_files $uri $uri/ /index.csr.html;
-}
+  root /var/www/snapcopy/ui;
+  index index.html;
 
-location = /index.html {
-  add_header Cache-Control "no-cache";
-}
+  client_max_body_size 100M;
 
-location = /index.csr.html {
-  add_header Cache-Control "no-cache";
+  access_log /var/log/nginx/snapcopy-access.log;
+  error_log /var/log/nginx/snapcopy-error.log;
+
+  add_header Strict-Transport-Security "max-age=31536000" always;
+  add_header X-Content-Type-Options "nosniff" always;
+  add_header X-Frame-Options "DENY" always;
+  add_header Referrer-Policy "no-referrer" always;
+  add_header Cross-Origin-Resource-Policy "same-origin" always;
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://cloudflareinsights.com; media-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';" always;
+
+  location / {
+    try_files $uri $uri/ /index.csr.html;
+  }
+
+  location = /index.html {
+    expires -1;
+    try_files $uri =404;
+  }
+
+  location = /index.csr.html {
+    expires -1;
+    try_files $uri =404;
+  }
+
+  location /api/ {
+    proxy_pass http://127.0.0.1:3000/;
+    proxy_http_version 1.1;
+
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    proxy_request_buffering off;
+    proxy_buffering off;
+
+    proxy_read_timeout 300s;
+    proxy_send_timeout 300s;
+  }
 }
 ```
 
@@ -42,16 +124,90 @@ client routes. Falling back to `/index.html` instead would briefly display the h
 Angular loads the requested route. Both HTML files must use `no-cache` so browsers revalidate them
 after deployments.
 
-Before changing the server configuration, save a backup outside the `/etc/nginx/conf.d/*.conf`
-include pattern. After editing, run these commands on the server to validate and reload Nginx:
+`expires -1` supplies `Cache-Control: no-cache` and an expiration date in the past. It also lets
+the security headers inherit from the server block. On Nginx 1.20.1, adding any `add_header`
+directive inside a location suppresses all inherited `add_header` directives, even those with
+`always`. Keep these headers at server level; `always` includes them on error responses as well.
+See the [Nginx headers module documentation](https://nginx.org/en/docs/http/ngx_http_headers_module.html).
+
+The trailing slash on `proxy_pass` removes the `/api/` prefix before forwarding requests to the
+API. The body limit, forwarding headers, disabled request/response buffering, and timeouts retain
+the existing upload and download behavior. API cache headers continue to come from the upstream.
+
+#### Security header compatibility
+
+The post-build step externalizes Angular's hydration, event-replay, and CSS-loading scripts while
+preserving their positions and execution order. JSON-LD metadata and Angular's JSON hydration data
+stay in the HTML. Prerendering and critical CSS remain enabled. The current homepage loads three
+small extra JavaScript files; the client shell loads one of those same files.
+
+`script-src` permits same-origin JavaScript and the named Cloudflare analytics host. It does not
+permit inline JavaScript, `data:` scripts, or `unsafe-eval`, and `object-src 'none'` blocks plugins.
+The build fails if inline handlers, JavaScript URLs, or unsupported inline script constructs are
+found. `style-src 'unsafe-inline'` remains necessary for prerendered styles and Angular/Optimus
+runtime styles; it does not grant permission to execute inline JavaScript. See
+[MDN's script source documentation](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/script-src).
+
+The CSP contains no release-specific hashes or nonces. Once the configuration above is applied,
+ordinary deployments only copy the build output and do not require an Nginx reload.
+
+Same-origin API connections and fonts remain permitted. Image sources include `blob:` for upload
+previews and `data:` images; `media-src data:` supports the sleep-prevention video's fallback
+during bulk downloads. The Cloudflare script and connection sources preserve analytics, including
+same-origin `/cdn-cgi/rum` requests. See
+[Cloudflare's CSP requirements](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/content-security-policies/).
+
+`X-Frame-Options: DENY` and `frame-ancestors 'none'` prevent framing the app. `no-referrer` avoids
+sending download-link identifiers in the `Referer` header, and the resource policy limits
+cross-origin embedding. `nosniff` tells browsers to respect declared content types.
+
+HSTS is honored when browsers receive the header on public HTTPS responses through Cloudflare;
+it is ignored over HTTP. It upgrades future visits after a browser has learned the policy, but
+does not replace an HTTP-to-HTTPS redirect for first visits. The redirect finding remains
+unresolved by this configuration. HSTS applies only to this host: `includeSubDomains` and
+`preload` are intentionally omitted. These headers do not change Cloudflare settings or add TLS
+to the origin.
+
+#### Apply and verify
+
+Updating this README does not change the running server. For the initial rollout, first deploy
+the complete processed output from `npm run build` while the existing CSP is still active. Then
+apply the configuration above. Before changing the server configuration, save a backup outside
+the `/etc/nginx/conf.d/*.conf` include pattern and retain the previous browser build for rollback.
+After editing, run these commands on the server to validate and reload Nginx once:
 
 ```bash
 nginx -t && systemctl reload nginx
 ```
 
+Subsequent application deployments need no reload unless the Nginx configuration itself changes.
+
+From the server or another Bash shell, check the public responses after deployment:
+
+```bash
+for path in / /index.html /index.csr.html /download/security-header-check /api/security-header-check; do
+  curl --silent --show-error --max-time 30 --dump-header - --output /dev/null "https://snapcopy.cc$path"
+done
+```
+
+The first four requests should return HTTP 200 with HTML; the last should return an API HTTP 404.
+Confirm that all six security headers above appear on each response, including the 404, and that
+the HTML responses have `Cache-Control: no-cache`. The sample download route checks the client
+shell and does not require an existing file group.
+
 Verify that `/` still returns the homepage and that a direct download URL returns the client shell
-without homepage content before JavaScript runs. If validation or verification fails, restore the
-backup, validate it, and reload Nginx again.
+without homepage content before JavaScript runs. In a browser, check hydration, styling, dialogs,
+QR sharing, image previews, and uploads/downloads using a test group. Check bulk downloads on a
+browser without Wake Lock support to exercise the sleep-prevention video. Inspect the browser
+console for CSP violations that block these features. Confirm that `inline-*.js` requests return
+JavaScript with an appropriate content type, and that an unapproved inline script is blocked.
+
+After deployment, rerun the [Observatory scan](https://developer.mozilla.org/en-US/observatory/analyze?host=snapcopy.cc)
+and confirm that the unsafe-script CSP finding is resolved. Inline styles and the missing HTTP
+redirect remain limitations; no particular grade is guaranteed. If the initial rollout fails,
+restore the previous CSP, validate it, and reload Nginx before restoring an older browser build
+that still contains inline scripts. Later processed builds can be rolled back by copying their
+complete browser output without changing the CSP.
 
 ## Development server
 
