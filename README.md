@@ -1,71 +1,307 @@
-# SnapCopy
+# Snap Copy UI
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.2.5.
+Snap Copy lets you share files between devices with a download link or QR code. Choose your files
+or drop them onto the page. Once a file uploads successfully, open **Share** and scan the code
+or open the link on another device. You don't need an account. Anyone with the sharing link can
+access the files while they're available.
 
-## Dependency installation
+This is the Angular 22 frontend, built with TypeScript 6, RxJS, Tailwind CSS 4, SCSS, and Optimus UI.
+The separate `snap-copy-api` project handles storage, image previews, support email, and cleanup.
+Its default cleanup window is about an hour.
 
-Use npm 11.16.0, as specified by `packageManager` in `package.json`, and install the locked dependencies:
+## Getting started
+
+You'll need:
+
+- A Node.js version supported by the Angular packages in the lockfile:
+  `^22.22.3 || ^24.15.0 || >=26.0.0`.
+- npm 11.16.0, as specified by `packageManager` in [package.json](package.json).
+- The separate API running at `http://localhost:3000`; follow that project's setup instructions.
+
+From the repository root, install the locked dependencies and start the frontend:
 
 ```bash
 npm ci
+npm start
 ```
 
-The committed `allowScripts` policy in `package.json` approves install scripts for all current and
-future versions of these build dependencies:
+Open `http://localhost:4200/`. The development server reloads when you change source files and
+proxies `/api/**` to the local API. You don't need a local environment file for the default API
+address. To use a different one, copy [.env.example](.env.example) to `.env` and follow
+[API configuration](#api-configuration).
 
-- `@parcel/watcher`: native file watching used by Angular's build tools and Sass.
-- `esbuild`: the platform-specific build binary used by Angular and Vitest.
-- `lmdb`: the native database used by Angular's build cache.
-- `msgpackr-extract`: native serialization acceleration used through `lmdb`.
+Check that your terminal and IDE use a supported Node version. In Windows PowerShell, use
+`npm.cmd` or `npx.cmd` if the execution policy blocks their PowerShell launchers.
 
-Normal installs use these approvals automatically. npm 11.16.0 warns about unreviewed install
-scripts but still runs them by default. If a new package triggers a warning, list pending reviews
-without changing the policy:
+### Dependency install scripts
+
+The repository's `allowScripts` policy approves `@parcel/watcher`, `esbuild`, `lmdb`, and
+`msgpackr-extract` by package name, including future versions. npm 11.16.0 warns about unreviewed
+install scripts but still runs them by default. To see which packages need review without
+changing the policy, run:
 
 ```bash
 npm approve-scripts --allow-scripts-pending
 ```
 
-Review the listed package's install scripts, then approve the intended package, replacing
-`package-name` below with its name:
+After you've reviewed a new package's scripts, approve it by name with
+`npm approve-scripts --no-allow-scripts-pin package-name`, then commit the updated `package.json`.
+See the [npm approval documentation](https://docs.npmjs.com/cli/v11/commands/npm-approve-scripts/).
 
-```bash
-npm approve-scripts --no-allow-scripts-pin package-name
+## Commands and checks
+
+These commands use the tools installed in the project.
+
+| Task                                                  | Command                     |
+|-------------------------------------------------------|-----------------------------|
+| Development server                                    | `npm start`                 |
+| Production build, including postbuild processing      | `npm run build`             |
+| Watch a development build                             | `npm run watch`             |
+| Unit tests once                                       | `npm test -- --watch=false` |
+| Unit tests in watch mode                              | `npm test`                  |
+| Environment launcher and script externalization tests | `npm run test:config`       |
+| All lint checks                                       | `npm run lint`              |
+| TypeScript and template lint                          | `npm run lint:app`          |
+| CSS and SCSS lint                                     | `npm run lint:styles`       |
+| Apply supported lint fixes                            | `npm run lint:fix`          |
+| Format the project                                    | `npm run format`            |
+| Check project formatting                              | `npm run format:check`      |
+
+App tests run through the Angular CLI unit-test builder with Vitest and jsdom. The `.spec.ts`
+files sit alongside the components and state helpers they test. `test:config` uses Node's test
+runner to check environment loading and the CSP postbuild script. End-to-end testing isn't set up.
+
+To format just the file you're working on, use
+`npx --no-install prettier --write path/to/changed-file`. ESLint checks TypeScript, templates,
+accessibility, and Tailwind classes. Stylelint checks CSS and SCSS. Prettier uses
+[.editorconfig](.editorconfig), [.prettierrc](.prettierrc), and [.prettierignore](.prettierignore).
+You'll find the repository conventions and required checks in [AGENTS.md](AGENTS.md).
+
+To generate a component with the local CLI, run
+`npm run ng -- generate component component-name`.
+
+## Application behavior
+
+### Upload and share
+
+- Uploads start as soon as you choose or drop files. The UI accepts files up to 100,000,000 bytes
+  each. All selections join the same queue and upload one at a time. Larger files contribute more
+  to the overall progress percentage.
+- The app skips filenames that are already queued or uploaded in the current session. If an upload
+  fails, it retries once automatically. If any uploads still fail, use **Retry** to try them again.
+- **Share** becomes available once at least one file uploads successfully. It shows an SVG QR code
+  and a download link for the current group.
+- Removing a completed upload deletes it from the API. You can't remove files while an upload or
+  deletion is in progress.
+- Each new instance of the upload page creates a new group identifier. Reloading starts a new
+  session, so previous uploads won't appear in the UI. Closing the page doesn't delete files from
+  the server. Links you've already shared keep working until the files expire or are removed.
+
+[uploadSignal](src/app/upload/upload-signal.ts) manages the queue and tracks transfers.
+
+### Download
+
+The download page loads the group's file list once and starts with the files in the order the API
+returns them. It shows filenames, sizes, and image thumbnails where available. If the list is empty,
+the page explains that the files may have expired or been removed. If it can't load the list,
+it asks you to reload.
+
+- You can download files individually or as a batch. When a batch starts, it takes a snapshot of
+  the displayed list from bottom to top, then downloads one file at a time with a 250 ms pause
+  between files.
+- Each file gets one automatic retry. If both attempts fail, its row moves to the top and the
+  batch carries on with the remaining files. **Retry failed files** starts a batch with only the
+  files that failed.
+- Larger files contribute more to the progress percentage, which reaches 100% only if every
+  transfer in that run succeeds. Download controls are disabled while transfers are in progress.
+- The first full batch starts immediately. If you start another full batch, the app asks you to
+  confirm. When a batch finishes, including a retry batch, it shows how many files were saved and
+  how many failed. A file counts as saved once it's been handed to the browser's download mechanism.
+- During bulk downloads, the app tries to keep the device awake using Wake Lock when available,
+  or a video fallback otherwise. This isn't guaranteed to work, but downloads continue if the
+  request is refused. The app releases sleep prevention when the batch ends or the page is destroyed.
+
+[downloadSignal](src/app/download/download-signal.ts) manages transfers and saves Blob responses,
+using the attachment name from `Content-Disposition` when available and the listed filename
+otherwise. If a thumbnail fails to load, the page shows a file icon instead.
+
+### Support
+
+The Support dialog checks your email address and subject and requires a message that isn't blank.
+While it's sending, you can't edit or close the dialog, which prevents duplicate submissions.
+If sending fails, your entries stay in the form so you can try again. If it succeeds, the dialog
+closes and a toast confirms it. Closing the dialog resets the form.
+
+[emailSignal](src/app/email/email-signal.ts) tracks sending state and doesn't retry automatically.
+You can also open the About and Privacy Statement dialogs from the header.
+
+## API configuration
+
+Set `API_BASE_URL` in a `.env` file at the repository root or in your shell before you start or build
+the app:
+
+```dotenv
+API_BASE_URL=/api
 ```
 
-`--no-allow-scripts-pin` extends the approval to future versions of that package. Commit the updated
-`package.json` so other developers and CI use the same policy. Newly introduced packages need their
-own review. See the [npm approval documentation](https://docs.npmjs.com/cli/v11/commands/npm-approve-scripts/).
+Values set in your shell override `.env`. If neither provides a value, the app uses `/api`. Setting
+the value to an empty string uses the current origin's root endpoints. The client removes trailing
+slashes when it builds request URLs.
 
-## Deployment
+`npm start`, `npm run build`, and `npm run watch` load this value through
+[scripts/ng-with-env.mjs](scripts/ng-with-env.mjs) and Angular's build-time `define` option.
+The value ends up in public browser JavaScript, so use it only for the API address. Rebuild or
+restart after changing it. Direct Angular CLI commands and unit tests use the `/api` default in
+[angular.json](angular.json) and don't load `.env` automatically. Tests or app providers can
+override the injectable [API_BASE_URL](src/app/api/api-base-url.ts) token.
 
-On your local development machine, inside your Angular project:
+For example, if your same-origin reverse proxy uses `/files-api`, build from PowerShell like this:
 
-```bash
-npm ci
+```powershell
+$env:API_BASE_URL = '/files-api'
 npm run build
-
-ssh root@ssh.snapcopy.cc 'cd /var/www/snapcopy/ui && find . -mindepth 1 -delete'
-scp -r dist/snap-copy/browser/* root@ssh.snapcopy.cc:/var/www/snapcopy/ui/
 ```
 
-The SSH command clears all contents of `/var/www/snapcopy/ui`, including hidden files, while
-preserving the directory itself. Each command runs only if the preceding command succeeds.
+[proxy.conf.json](proxy.conf.json) forwards `/api/**` to `http://localhost:3000` during development
+and strips the `/api` prefix. Restart the development server after changing the proxy.
+You'll need a separate proxy in production because Angular's development proxy isn't included in
+the build.
 
-Deploy the complete browser output, including both `index.html` and `index.csr.html`. The homepage
-is prerendered into `index.html`; download links render in the browser using `index.csr.html`.
+The API doesn't enable CORS, so use a same-origin API or reverse proxy. The client supports absolute
+base URLs, but browser requests still need to meet CORS rules and the deployed CSP. The deployment
+example below allows same-origin API connections.
 
-Always deploy from `npm run build`. Its `postbuild` step moves executable inline scripts into
-content-hashed `inline-*.js` files alongside the other browser assets. Copy those files too; the
-command above includes them. Direct `ng build`, `npm run watch`, and builds with npm lifecycle
-scripts disabled do not run this step and are not suitable for deployment with the CSP below.
+### API client
 
-### Production Nginx configuration
+[Api](src/app/api/api.ts) follows the API specification in the separate project's
+`snap-copy-api/openapi.yaml`. You'll find the request and response types in
+[api.models.ts](src/app/api/api.models.ts).
 
-Cloudflare serves public HTTPS traffic in front of an HTTP-only Nginx 1.20.1 origin. Use the
-following complete site configuration for `/etc/nginx/conf.d/snapcopy.conf`, which is included
-from the existing `http` block in `/etc/nginx/nginx.conf`. Keep the global `mime.types` include
-so that stylesheets, scripts, and other static assets retain their correct content types.
+| Method                                  | Result                                                                                                |
+|-----------------------------------------|-------------------------------------------------------------------------------------------------------|
+| `uploadFileEvents(uuid, file)`          | `Observable<HttpEvent<UploadFileResponse>>` with upload progress and the final response               |
+| `listFiles(uuid)`                       | `Observable<ListFilesResponse>` with file metadata, or an empty `files` array                         |
+| `downloadFileEvents(uuid, encFilename)` | `Observable<HttpEvent<Blob>>` with download progress and the final response                           |
+| `deleteFile(uuid, encFilename)`         | `Observable<void>` emitting `undefined` after successful deletion                                     |
+| `sendSupportEmail(request)`             | `Observable<SendSupportEmailResponse>` containing `{ sent: true }` after Mailtrap accepts the message |
+
+Requests start when you subscribe to their Observables. Use the same original, nonempty group
+identifier for file operations. The API accepts arbitrary strings, and the client URL-encodes each
+path segment. Pass returned `encFilename` tokens back as they are, without decoding or
+Base64URL-encoding them again. The separate `filename` field holds the original display name.
+
+Each file in a listing has `encFilename`, `filename`, `size` in bytes, and a `thumbnailUrl` that can
+be null. The page adds the configured API base URL to the start of thumbnail paths. Thumbnail URLs
+stay the same when a file is replaced. The server sends `Cache-Control: no-store` so the preview
+can still update.
+
+Uploads send a browser `File`, including zero-byte files, under the multipart field `file`.
+Let the browser set the multipart boundary. Upload progress needs `HttpClient` configured with
+`withXhr()`, which the app config already provides. Uploading the same filename to the same group
+replaces that file in the API, though the UI filters out duplicate selections.
+
+Downloads keep the `Content-Disposition` and `Content-Length` headers. The calling code handles
+saving the Blob. To delete a file, the client sends a DELETE request with no body. A successful
+deletion returns HTTP 204. Missing files and repeated deletions return HTTP 404. You don't need to
+authenticate with the API.
+
+Errors come through as Angular `HttpErrorResponse` values. JSON error bodies contain `statusCode`,
+`message`, and an optional `error`. Download error bodies can be Blobs because those requests use
+`responseType: 'blob'`. Read and parse the Blob to display the server's error message.
+
+### Support email API
+
+`sendSupportEmail` posts `{ from, subject, body }` to `/mail` under the same API base URL.
+Send one email address, a subject, and a message as raw text. The subject and message must not be
+blank. The server trims `from` and `subject`, keeps the message's whitespace, and escapes the
+submitted text when composing the email.
+
+The backend sets the sender, recipient, and email-header subject. It uses the submitted `from`
+address as Reply-To and includes the submitted subject in the message body. A successful response
+means Mailtrap's API accepted the message; it doesn't confirm delivery to the inbox. Invalid input
+returns HTTP 400, and provider failures return HTTP 502. Keep mail provider credentials in the
+backend configuration.
+
+## Structure and styling
+
+The app starts in [src/main.ts](src/main.ts) in the browser and uses
+[src/main.server.ts](src/main.server.ts) as the server entrypoint during builds. Standalone features
+live under `src/app/`, with shared providers in [app.config.ts](src/app/app.config.ts) and lazy
+feature routes in [app.routes.ts](src/app/app.routes.ts).
+
+Tailwind CSS 4 and the Optimus Tailwind extension are loaded through
+[src/tailwind.css](src/tailwind.css) and processed by the PostCSS plugin in
+[.postcssrc.json](.postcssrc.json). Angular loads this stylesheet before
+[src/styles.scss](src/styles.scss). Use utilities for layout and appearance, and SCSS for styles
+that utilities don't cover.
+
+[theme.ts](src/app/theme.ts) builds on Aura with a fuchsia primary palette. The `app-dark` class on
+the root HTML element controls both Optimus dark mode and Tailwind's dark variant. Global styles
+provide a dark background and text colors before the theme loads. Keep the CSS layer order
+`theme, base, optimus, components, utilities` the same in the Tailwind entry and the Optimus
+provider. Unlayered SCSS takes precedence over layered styles.
+
+See [AGENTS.md](AGENTS.md) for component, accessibility, state, testing, and formatting conventions.
+
+## Rendering, SEO, and assets
+
+The build produces static files with client hydration.
+[Server routes](src/app/app.routes.server.ts) prerender `/` into `index.html`. Requests for
+`/download/:uuid` and other fallback routes use the `index.csr.html` client shell. The frontend
+needs a static file server, and the API runs separately.
+
+Search engines can index the homepage, which uses `https://snapcopy.cc/` as its canonical URL.
+Download pages and the client shell use `noindex, nofollow`.
+[PageSeoStrategy](src/app/page-seo.ts) updates titles, descriptions, robots metadata, and
+canonical/Open Graph URLs from route data.
+[public/robots.txt](public/robots.txt) allows crawling and points to
+[public/sitemap.xml](public/sitemap.xml), which includes only the homepage.
+
+[src/index.html](src/index.html) sets the default metadata, Open Graph and Twitter cards, and
+WebApplication JSON-LD. All three image references point to `https://snapcopy.cc/social-preview.png`,
+a 1200 × 630 PNG. The Twitter card uses `summary_large_image`. If you replace the image, update the
+dimensions and alt text in the metadata to match.
+
+The `assets` list in `angular.json` copies `src/favicon.ico`, `src/icon.png`, `src/icon.svg`,
+and `src/social-preview.png` to the output root, plus the contents of `public/`.
+The header uses `icon.svg`, and the browser favicon uses `favicon.ico`.
+If you change the public domain, update the HTML metadata, route canonical URL, robots sitemap
+URL, and sitemap entries together.
+
+## Build and deployment
+
+`npm run build` writes the production static site to `dist/snap-copy/browser/`.
+The `postbuild` step runs [externalize-inline-scripts.mjs](scripts/externalize-inline-scripts.mjs).
+It moves executable inline scripts into `inline-*.js` files named by their content hash, keeping
+the scripts in the same positions and execution order. JSON-LD and Angular's JSON hydration data
+stay in the HTML. Prerendering and critical CSS stay enabled too.
+
+Deploy the complete browser output, including both HTML entrypoints and the generated scripts.
+Direct Angular CLI builds, `npm run watch`, and builds with npm lifecycle scripts disabled skip
+this step, so they won't work with the CSP below.
+
+### Copy the build
+
+The site deploys to `/var/www/snapcopy/ui` on `ssh.snapcopy.cc`. Run this from a Bash shell at the
+repository root:
+
+```bash
+npm ci &&
+  npm run build &&
+  ssh root@ssh.snapcopy.cc 'cd /var/www/snapcopy/ui && find . -mindepth 1 -delete' &&
+  scp -r dist/snap-copy/browser/* root@ssh.snapcopy.cc:/var/www/snapcopy/ui/
+```
+
+The `&&` chain stops if any command fails. The SSH command clears everything inside the destination,
+including hidden files, but keeps the directory itself. Keep a copy of the previous complete
+browser build so you can roll back. The site may be unavailable while these commands replace files.
+
+### Nginx reference configuration
+
+This example assumes Cloudflare handles public HTTPS, Nginx serves an HTTP origin on port 80,
+and the API listens on `127.0.0.1:3000`. These assumptions haven't been checked against the running
+server. The site file is `/etc/nginx/conf.d/snapcopy.conf`, included from the `http` block of
+`/etc/nginx/nginx.conf`. Keep the global `mime.types` include.
 
 ```nginx
 server {
@@ -119,359 +355,55 @@ server {
 }
 ```
 
-This serves the prerendered homepage at `/` and the client shell for `/download/:uuid` and other
-client routes. Falling back to `/index.html` instead would briefly display the homepage before
-Angular loads the requested route. Both HTML files must use `no-cache` so browsers revalidate them
-after deployments.
+The homepage serves its prerendered HTML, and direct download URLs get the client shell. The
+trailing slash on `proxy_pass` strips `/api/` before forwarding requests. The upload body limit,
+disabled buffering, and timeouts support file transfers. API responses keep the backend's cache
+headers.
 
-`expires -1` supplies `Cache-Control: no-cache` and an expiration date in the past. It also lets
-the security headers inherit from the server block. On Nginx 1.20.1, adding any `add_header`
-directive inside a location suppresses all inherited `add_header` directives, even those with
-`always`. Keep these headers at server level; `always` includes them on error responses as well.
-See the [Nginx headers module documentation](https://nginx.org/en/docs/http/ngx_http_headers_module.html).
+`expires -1` gives both HTML files `Cache-Control: no-cache` so browsers revalidate after deployment.
+Keep security headers at server level. Under Nginx's default inheritance rules, a location with its
+own `add_header` directives won't inherit the server's headers. Using `always` includes the headers
+on error responses too. See the [Nginx headers reference](https://nginx.org/en/docs/http/ngx_http_headers_module.html).
 
-The trailing slash on `proxy_pass` removes the `/api/` prefix before forwarding requests to the
-API. The body limit, forwarding headers, disabled request/response buffering, and timeouts retain
-the existing upload and download behavior. API cache headers continue to come from the upstream.
+### CSP compatibility
 
-#### Security header compatibility
+The CSP allows same-origin JavaScript and the Cloudflare analytics origins listed above. The
+postbuild step rejects inline event handlers, JavaScript URLs, and inline scripts it can't safely
+move to separate files. `style-src 'unsafe-inline'` allows prerendered and runtime Angular/Optimus
+styles. The image rules allow upload previews and generated images, and `media-src data:` supports
+the fallback that keeps the device awake.
 
-The post-build step externalizes Angular's hydration, event-replay, and CSS-loading scripts while
-preserving their positions and execution order. JSON-LD metadata and Angular's JSON hydration data
-stay in the HTML. Prerendering and critical CSS remain enabled. The current homepage loads three
-small extra JavaScript files; the client shell loads one of those same files.
+The policy doesn't use hashes or nonces tied to a release, so a normal app deployment only needs
+to replace the complete browser output. HSTS takes effect on public HTTPS responses. You'll still
+need to configure the HTTP-to-HTTPS redirect and edge TLS separately in your hosting setup.
 
-`script-src` permits same-origin JavaScript and the named Cloudflare analytics host. It does not
-permit inline JavaScript, `data:` scripts, or `unsafe-eval`, and `object-src 'none'` blocks plugins.
-The build fails if inline handlers, JavaScript URLs, or unsupported inline script constructs are
-found. `style-src 'unsafe-inline'` remains necessary for prerendered styles and Angular/Optimus
-runtime styles; it does not grant permission to execute inline JavaScript. See
-[MDN's script source documentation](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/script-src).
+### Verify and roll back
 
-The CSP contains no release-specific hashes or nonces. Once the configuration above is applied,
-ordinary deployments only copy the build output and do not require an Nginx reload.
-
-Same-origin API connections and fonts remain permitted. Image sources include `blob:` for upload
-previews and `data:` images; `media-src data:` supports the sleep-prevention video's fallback
-during bulk downloads. The Cloudflare script and connection sources preserve analytics, including
-same-origin `/cdn-cgi/rum` requests. See
-[Cloudflare's CSP requirements](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/content-security-policies/).
-
-`X-Frame-Options: DENY` and `frame-ancestors 'none'` prevent framing the app. `no-referrer` avoids
-sending download-link identifiers in the `Referer` header, and the resource policy limits
-cross-origin embedding. `nosniff` tells browsers to respect declared content types.
-
-HSTS is honored when browsers receive the header on public HTTPS responses through Cloudflare;
-it is ignored over HTTP. It upgrades future visits after a browser has learned the policy, but
-does not replace an HTTP-to-HTTPS redirect for first visits. The redirect finding remains
-unresolved by this configuration. HSTS applies only to this host: `includeSubDomains` and
-`preload` are intentionally omitted. These headers do not change Cloudflare settings or add TLS
-to the origin.
-
-#### Apply and verify
-
-Updating this README does not change the running server. For the initial rollout, first deploy
-the complete processed output from `npm run build` while the existing CSP is still active. Then
-apply the configuration above. Before changing the server configuration, save a backup outside
-the `/etc/nginx/conf.d/*.conf` include pattern and retain the previous browser build for rollback.
-After editing, run these commands on the server to validate and reload Nginx once:
+Before changing the Nginx configuration, keep a backup somewhere that won't match the
+`conf.d/*.conf` include pattern. Check the configuration and reload it on the server:
 
 ```bash
 nginx -t && systemctl reload nginx
 ```
 
-Subsequent application deployments need no reload unless the Nginx configuration itself changes.
-
-From the server or another Bash shell, check the public responses after deployment:
+After deployment, check the public responses from a Bash shell:
 
 ```bash
-for path in / /index.html /index.csr.html /download/security-header-check /api/security-header-check; do
+for path in / /index.html /index.csr.html /download/deployment-check /social-preview.png /api/deployment-check; do
   curl --silent --show-error --max-time 30 --dump-header - --output /dev/null "https://snapcopy.cc$path"
 done
 ```
 
-The first four requests should return HTTP 200 with HTML; the last should return an API HTTP 404.
-Confirm that all six security headers above appear on each response, including the 404, and that
-the HTML responses have `Cache-Control: no-cache`. The sample download route checks the client
-shell and does not require an existing file group.
-
-Verify that `/` still returns the homepage and that a direct download URL returns the client shell
-without homepage content before JavaScript runs. In a browser, check hydration, styling, dialogs,
-QR sharing, image previews, and uploads/downloads using a test group. Check bulk downloads on a
-browser without Wake Lock support to exercise the sleep-prevention video. Inspect the browser
-console for CSP violations that block these features. Confirm that `inline-*.js` requests return
-JavaScript with an appropriate content type, and that an unapproved inline script is blocked.
-
-After deployment, rerun the [Observatory scan](https://developer.mozilla.org/en-US/observatory/analyze?host=snapcopy.cc)
-and confirm that the unsafe-script CSP finding is resolved. Inline styles and the missing HTTP
-redirect remain limitations; no particular grade is guaranteed. If the initial rollout fails,
-restore the previous CSP, validate it, and reload Nginx before restoring an older browser build
-that still contains inline scripts. Later processed builds can be rolled back by copying their
-complete browser output without changing the CSP.
-
-## Development server
-
-To start a local development server, run:
-
-```bash
-npm start
-```
-
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
-
-## API client
-
-`Api` in `src/app/api/api.ts` provides the file transfer and support email operations used by the app,
-following `snap-copy-api/openapi.yaml`. Request and response types are exported from `src/app/api/api.models.ts`.
-Inject the shared client into a component or service to use these operations:
-
-| Method                                  | Result                                                                                        |
-|-----------------------------------------|-----------------------------------------------------------------------------------------------|
-| `uploadFileEvents(uuid, file)`          | `Observable<HttpEvent<UploadFileResponse>>` containing upload progress and the final response |
-| `listFiles(uuid)`                       | `Observable<ListFilesResponse>` containing file metadata, or an empty `files` array           |
-| `downloadFileEvents(uuid, encFilename)` | `Observable<HttpEvent<Blob>>` containing download progress and the final response             |
-| `deleteFile(uuid, encFilename)`         | `Observable<void>` emitting `undefined` after deletion succeeds                               |
-| `sendSupportEmail(request)`             | `Observable<SendSupportEmailResponse>` containing `{ sent: true }` after SMTP acceptance      |
-
-For example, within an Angular injection context:
-
-```typescript
-import { inject } from '@angular/core';
-import { Api } from './api/api';
-
-const api = inject(Api);
-api.listFiles('your-group').subscribe(({ files }) => console.log(files));
-```
-
-Requests are sent when their Observables are subscribed to. Pass the same original, nonempty
-grouping identifier to every file operation; it can be any string and does not have to be a UUID.
-The client URL-encodes it as one path segment. Pass `encFilename` tokens returned by upload or listing
-directly to `downloadFileEvents` or `deleteFile`; do not decode or
-Base64URL-encode them again. The separate `filename` field is the original UTF-8 display name,
-including its extension.
-
-File listings contain `encFilename`, `filename`, `size`, and `thumbnailUrl` for each file, in the order
-returned by the server. `size` is the current original file size in bytes, including zero for an empty
-file. `thumbnailUrl` is null when no preview is available.
-
-Uploads accept a browser `File`, including an empty file, and preserve its original filename.
-The client sends the multipart field `file` and lets the browser supply the multipart boundary.
-`uploadFileEvents` exposes upload progress and requires an HttpClient configured with `withXhr()`.
-Uploading the same filename to the same group replaces the stored file. Download responses retain
-`Content-Disposition` (including Unicode `filename*`) and `Content-Length`; the caller handles
-saving the Blob and choosing the attachment name.
-
-The download page uses [downloadSignal](src/app/download/download-signal.ts) to coordinate transfers.
-`downloadAll()` downloads files oldest first, from the bottom of the displayed list upward, while rows
-retain the order returned by the server. Files download one at a time, with a 250 ms pause between
-attempts after either success or failure. A failed file does not stop the remaining downloads.
-
-`downloadFileEvents` exposes download progress. The download page displays file sizes and
-weights overall progress by each file's listed size, using event totals when available to measure
-each transfer's fraction. Progress reaches 100% only after all transfers succeed. Overlapping
-downloads share progress; starting another download while idle resets it. Failed downloads remain
-retryable on their own rows.
-
-Thumbnail URLs are stable and the server sends `Cache-Control: no-store`. File listings return
-`thumbnailUrl` unchanged. The download page resolves it against the configured API base URL and
-loads previews directly through image elements, such as `/api/thumbnail/...` with the default
-development proxy. Only the resolved `thumbnailSrc` is kept in download state.
-
-`deleteFile` sends a bodyless DELETE request and emits `undefined` before completing after HTTP 204.
-Missing files, including repeated deletions, return HTTP 404 and propagate as errors.
-
-Errors propagate as Angular `HttpErrorResponse` values. Upload, listing, deletion, and email error
-bodies contain `statusCode`, `message`, and an optional `error` string. Download errors can contain
-that JSON as a Blob because the request uses `responseType: 'blob'`; callers displaying an error
-message should read and parse that Blob.
-The client does not require authentication.
-
-### Support email
-
-`sendSupportEmail` posts a `SendSupportEmailRequest` containing `from`, `subject`, and `body` to
-`/mail`, using the same API base URL as file operations. All three fields are required strings:
-`from` is a single email address, and `subject` and `body` must contain non-whitespace text.
-The server trims `from` and `subject`, preserves message whitespace and line breaks, and handles
-HTML escaping. Send raw text without URL-encoding or HTML-encoding it.
-
-```typescript
-api
-  .sendSupportEmail({
-    from: 'user@example.com',
-    subject: 'Upload issue',
-    body: 'My upload failed.\nPlease help.',
-  })
-  .subscribe(({ sent }) => console.log(sent));
-```
-
-The server controls the sending address and support recipient; `from` becomes the reply address.
-A successful response is `{ sent: true }`, meaning the SMTP server accepted the message; it does not
-confirm inbox delivery. Invalid input returns HTTP 400, and SMTP failures return HTTP 502. The client
-does not retry email requests automatically.
-
-The Support dialog uses [emailSignal](src/app/email/email-signal.ts) to track sending state and
-prevent overlapping attempts. Its reactive form keeps the current inputs after a failure for a
-manual retry. Closing resets all fields to empty. Success closes the dialog and shows a confirmation
-toast after the send result confirms acceptance.
-
-### API base URL
-
-Set `API_BASE_URL` in the repository-root `.env` file or in your shell before starting or building.
-If `.env` does not exist, copy `.env.example` to `.env`. The default is:
-
-```dotenv
-API_BASE_URL=/api
-```
-
-Shell values take precedence over `.env`; if neither supplies a value, `/api` is used. An explicitly
-empty value uses the current origin's root endpoints. Trailing slashes are removed when constructing
-request URLs. The injectable `API_BASE_URL` token in `src/app/api/api-base-url.ts` can also be
-overridden in tests or application providers.
-
-`npm start`, `npm run build`, and `npm run watch` load the value through the local Node launcher and
-Angular's build-time `define` option. The URL becomes part of the browser JavaScript, so restart the
-development server or rebuild the application after changing it. Direct `ng` commands and unit
-tests use the `/api` default configured in `angular.json`; they do not read `.env` automatically.
-
-For example, build for a deployment with a reverse proxy mounted at `/files-api` from PowerShell:
-
-```powershell
-$env:API_BASE_URL = '/files-api'
-npm run build
-```
-
-For local development, run the API at `http://localhost:3000` and keep `API_BASE_URL=/api`.
-`proxy.conf.json` forwards `/api/**` from the Angular development server to that API and removes
-the `/api` prefix. If you change the local API mount or upstream address, update the proxy
-configuration and restart the development server.
-
-The API does not enable CORS. Production hosting must provide a same-origin API or reverse proxy;
-the Angular development proxy is not included in production builds. An absolute base URL is
-supported, but it must still satisfy the browser's same-origin/CORS requirements.
-
-Run the environment launcher's tests with:
-
-```bash
-npm run test:config
-```
-
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Styling and components
-
-Tailwind CSS 4 and `@openng/optimus-ui-tailwindcss` are imported through `src/tailwind.css`, which
-Angular loads before `src/styles.scss`. Tailwind's default Preflight is enabled. Keep Tailwind
-configuration, such as `@theme` and `@utility`, in this CSS entry; use global and component SCSS
-files for Sass variables, mixins, and styles that utilities do not cover. Prefer Tailwind utilities
-directly in Angular templates for layout, spacing, typography, colors, and interaction states; put
-component host layout classes in the decorator's `host` metadata. Use complete utility names instead
-of constructing them with string concatenation.
-
-Optimus UI uses the Aura-derived preset in `src/app/theme.ts`, with fuchsia as the primary palette.
-The app stays dark through the `app-dark` class on the root HTML element. Optimus and Tailwind's
-`dark` variant use this same selector, and global styles set `color-scheme: dark` with background
-and text fallbacks for the initial render.
-
-Import individual standalone components, such as `Button` from `@openng/optimus-ui/button`, into the
-components that use them. The Tailwind extension exposes the theme's semantic colors through
-utilities such as `bg-primary` and `text-muted-color`.
-
-The shared CSS layer order is `theme, base, optimus, components, utilities`, allowing Tailwind
-utilities to override Optimus component styles. Unlayered custom SCSS takes precedence over layered
-styles. Keep the layer order in the Tailwind entry and Optimus provider aligned.
-
-See the [Optimus UI setup guide](https://optimus.openng.org/installation) and
-[Tailwind integration guide](https://optimus.openng.org/tailwind) for component usage and theming.
-
-## Building
-
-To build the project run:
-
-```bash
-npm run build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-npm test
-```
-
-## Linting
-
-Check TypeScript, external and inline Angular templates, Tailwind class correctness, and CSS/SCSS:
-
-```bash
-npm run lint
-```
-
-Run either linter separately:
-
-```bash
-npm run lint:app
-npm run lint:styles
-```
-
-Apply supported ESLint and Stylelint fixes:
-
-```bash
-npm run lint:fix
-```
-
-ESLint rules are configured in `eslint.config.js`, including template accessibility and Tailwind
-checks for conflicting or concatenated classes. Unknown-class checking is disabled so component
-SCSS classes remain valid. Stylelint uses `.stylelintrc.json` with recommended SCSS rules, support
-for Tailwind directives, and allowance for empty component stylesheets. Prettier handles formatting.
-
-## Formatting
-
-Format source, configuration, and documentation files with Prettier:
-
-```bash
-npm run format
-```
-
-Check formatting without changing files:
-
-```bash
-npm run format:check
-```
-
-Prettier inherits two-space indentation from `.editorconfig`. The `.prettierrc` configuration uses
-Angular CLI defaults: a 100-character print width, single quotes, and the Angular HTML parser. It
-also matches the editor's semicolons, brace spacing, and multiline trailing commas. Other defaults
-include LF line endings and preserved Markdown prose wrapping.
-
-Generated output, caches, and the npm lockfile are excluded through `.prettierignore`; Git ignore
-rules are also honored. Import sorting, import merging, and mandatory control-flow braces remain
-editor or manual conventions.
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+The first four paths should return HTTP 200 with HTML and `Cache-Control: no-cache`. The preview
+should return HTTP 200 as `image/png`, and the API check should return HTTP 404. Check that all six
+security headers are present, including on the API error. The sample download URL checks the
+client shell, so you don't need an existing file group.
+
+Check that the homepage renders before JavaScript runs and that a direct download URL starts with
+the client shell. Use test data to check hydration, dialogs, QR sharing, previews, uploads,
+downloads, and support. Look for CSP violations in the console and check that the generated
+`inline-*.js` files are served as JavaScript.
+
+To roll back an app release, restore its complete processed browser output. You only need to
+reload Nginx if its configuration changes. If needed, restore the previous configuration and
+check that it's valid before reloading.
