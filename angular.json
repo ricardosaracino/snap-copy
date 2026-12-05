@@ -38,6 +38,8 @@
             "assets": [
               "src/favicon.ico",
               "src/icon.png",
+              "src/icon.svg",
+              "src/social-preview.png",
               {
                 "glob": "**/*",
                 "input": "public"

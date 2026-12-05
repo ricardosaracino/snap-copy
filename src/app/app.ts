@@ -1,4 +1,3 @@
-import { NgOptimizedImage } from '@angular/common';
 import { Component, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { MessageService } from '@openng/optimus-ui/api';
@@ -21,7 +20,6 @@ import { SupportDialog } from './support-dialog/support-dialog';
     ButtonIcon,
     Menu,
     Menubar,
-    NgOptimizedImage,
     PrivacyStatement,
     RouterOutlet,
     SupportDialog,
