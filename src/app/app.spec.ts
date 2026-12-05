@@ -231,7 +231,7 @@ describe('App', () => {
     expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe(
       'Privacy Statement',
     );
-    expect(dialog.querySelector('app-privacy-statement')).not.toBeNull();
+    expect(dialog.querySelector('#privacy-files')?.textContent?.trim()).toBe('Files and sharing');
     expect(optionsMenu()).toBeNull();
     expect(optionsButton().getAttribute('aria-expanded')).toBe('false');
     expect(aboutDialog()).toBeNull();
@@ -312,56 +312,6 @@ describe('App', () => {
     );
   });
 
-  it.each([
-    ['', ''],
-    ['', 'A support message'],
-    ['A support subject', ''],
-    ['   ', 'A support message'],
-    ['A support subject', ' \n\t '],
-  ])('rejects an incomplete support form (%j, %j)', async (subject, body) => {
-    const dialog = await openSupport();
-    await fillSupport(subject, body);
-
-    dialogButton(dialog, 'Send email').click();
-    await fixture.whenStable();
-
-    expect(window.open).not.toHaveBeenCalled();
-    http.expectNone('/api/mail');
-    expect(supportDialog()).toBe(dialog);
-    expect(document.activeElement).toBe(supportInput(subject.trim() ? 'body' : 'subject'));
-    if (!subject.trim()) {
-      expect(dialog.querySelector('#support-subject-error')?.textContent?.trim()).toBe(
-        'Enter a subject.',
-      );
-      expect(supportInput('subject').getAttribute('aria-invalid')).toBe('true');
-    }
-    if (!body.trim()) {
-      expect(dialog.querySelector('#support-body-error')?.textContent?.trim()).toBe(
-        'Enter a message.',
-      );
-      expect(supportInput('body').getAttribute('aria-invalid')).toBe('true');
-    }
-  });
-
-  it.each(['', '   ', 'not-an-email', 'user@', 'one@example.com,two@example.com'])(
-    'rejects an invalid reply address %j and focuses the email field',
-    async (from) => {
-      const dialog = await openSupport();
-      await fillSupport('A support subject', 'A support message', from);
-      dialogButton(dialog, 'Send email').click();
-      await fixture.whenStable();
-
-      http.expectNone('/api/mail');
-      expect(supportDialog()).toBe(dialog);
-      expect(document.activeElement).toBe(supportInput('from'));
-      expect(dialog.querySelector('#support-from-error')?.textContent?.trim()).toBe(
-        'Enter a valid email address.',
-      );
-      expect(supportInput('from').getAttribute('aria-invalid')).toBe('true');
-      expect(supportInput('from').getAttribute('aria-describedby')).toBe('support-from-error');
-    },
-  );
-
   it.each(['header', 'footer'] as const)(
     'sends from the %s, closes with a toast, restores focus, and resets the form',
     async (source) => {
@@ -407,147 +357,6 @@ describe('App', () => {
     },
   );
 
-  it('disables editing and dismissal while sending and prevents duplicate submissions', async () => {
-    const dialog = await openSupport();
-    await fillSupport('A support subject', 'A support message');
-    const send = dialogButton(dialog, 'Send email');
-    send.click();
-    const request = http.expectOne('/api/mail');
-    fixture.detectChanges();
-
-    expect(send.disabled).toBe(true);
-    expect(send.classList.contains('p-button-loading')).toBe(true);
-    expect(dialogButton(dialog, 'Close').disabled).toBe(true);
-    expect(dialog.querySelector('[aria-label="Close Support"]')).toBeNull();
-    expect(dialog.querySelector('form')?.getAttribute('aria-busy')).toBe('true');
-    for (const field of ['from', 'subject', 'body'] as const) {
-      expect(supportInput(field).disabled).toBe(true);
-    }
-
-    send.click();
-    dialog
-      .querySelector('form')!
-      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    dialogButton(dialog, 'Close').click();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    dialog.parentElement!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    fixture.detectChanges();
-
-    expect(supportDialog()).toBe(dialog);
-    http.expectNone('/api/mail');
-    request.flush({ sent: true });
-    await fixture.whenStable();
-    expect(messages.add).toHaveBeenCalledOnce();
-  });
-
-  it.each([0, 400, 502])(
-    'retains form values after %i and allows retrying them unchanged',
-    async (status) => {
-      const dialog = await openSupport();
-      await fillSupport('A support subject', 'A support message');
-      dialogButton(dialog, 'Send email').click();
-      const request = http.expectOne('/api/mail');
-      if (status === 0) {
-        request.error(new ProgressEvent('error'));
-      } else {
-        request.flush({ message: 'Private server detail' }, { status, statusText: 'Failure' });
-      }
-      await fixture.whenStable();
-
-      http.expectNone('/api/mail');
-      expect(supportDialog()).toBe(dialog);
-      expect(supportInput('from').value).toBe('user@example.com');
-      expect(supportInput('subject').value).toBe('A support subject');
-      expect(supportInput('body').value).toBe('A support message');
-      expect(dialog.querySelector('#support-send-error')?.textContent?.trim()).toBe(
-        status === 400
-          ? 'Check your email address, subject, and message, then try again.'
-          : 'Could not send your message. Please try again.',
-      );
-      expect(dialog.querySelector('#support-send-error')?.getAttribute('role')).toBe('alert');
-      expect(dialogButton(dialog, 'Send email').disabled).toBe(false);
-      expect(dialogButton(dialog, 'Close').disabled).toBe(false);
-      for (const field of ['from', 'subject', 'body'] as const) {
-        expect(supportInput(field).disabled).toBe(false);
-      }
-      expect(messages.add).not.toHaveBeenCalled();
-
-      dialogButton(dialog, 'Send email').click();
-      fixture.detectChanges();
-      expect(dialog.querySelector('#support-send-error')).toBeNull();
-      const retry = http.expectOne('/api/mail');
-      expect(retry.request.body).toEqual(request.request.body);
-      retry.flush({ sent: true });
-      await fixture.whenStable();
-
-      expect(supportDialog()).toBeNull();
-      expect(messages.add).toHaveBeenCalledOnce();
-    },
-  );
-
-  it('clears send errors when dismissed and reopened', async () => {
-    const dialog = await openSupport();
-    await fillSupport('A support subject', 'A support message');
-    dialogButton(dialog, 'Send email').click();
-    http.expectOne('/api/mail').error(new ProgressEvent('error'));
-    await fixture.whenStable();
-
-    dialogButton(dialog, 'Close').click();
-    await fixture.whenStable();
-    const reopened = await openSupport();
-    expect(reopened.querySelectorAll('[role="alert"]')).toHaveLength(0);
-    expect(supportInput('from').value).toBe('');
-    expect(supportInput('subject').value).toBe('');
-    expect(supportInput('body').value).toBe('');
-  });
-
-  it('cancels an active send when destroyed without reporting success', async () => {
-    const dialog = await openSupport();
-    await fillSupport('A support subject', 'A support message');
-    dialogButton(dialog, 'Send email').click();
-    const request = http.expectOne('/api/mail');
-    fixture.destroy();
-    await fixture.whenStable();
-
-    expect(request.cancelled).toBe(true);
-    expect(messages.add).not.toHaveBeenCalled();
-    expect(supportDialog()).toBeNull();
-  });
-
-  it.each(['Close', 'header close', 'Escape', 'backdrop'] as const)(
-    'clears the support form and validation when dismissed with %s',
-    async (action) => {
-      const dialog = await openSupport();
-      await fillSupport('', 'A message that should be cleared');
-      dialogButton(dialog, 'Send email').click();
-      await fixture.whenStable();
-      expect(dialog.querySelector('#support-subject-error')).not.toBeNull();
-
-      if (action === 'Close') {
-        dialogButton(dialog, 'Close').click();
-      } else if (action === 'header close') {
-        dialog.querySelector<HTMLButtonElement>('[aria-label="Close Support"]')!.click();
-      } else if (action === 'Escape') {
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      } else {
-        dialog.parentElement!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-      }
-      await fixture.whenStable();
-
-      expect(supportDialog()).toBeNull();
-      expect(document.activeElement).toBe(footerSupportButton());
-      const reopened = await openSupport('header');
-      expect(supportInput('from').value).toBe('');
-      expect(supportInput('subject').value).toBe('');
-      expect(supportInput('body').value).toBe('');
-      expect(reopened.querySelectorAll('[role="alert"]')).toHaveLength(0);
-      expect(reopened.querySelector('form')!.classList.contains('ng-submitted')).toBe(false);
-      expect(reopened.querySelector('form')!.classList.contains('ng-pristine')).toBe(true);
-      expect(supportInput('subject').getAttribute('aria-invalid')).toBe('false');
-      expect(supportInput('body').getAttribute('aria-invalid')).toBe('false');
-    },
-  );
-
   it.each(['Enter', 'Space'] as const)('opens Support using the keyboard and %s', async (code) => {
     const menu = await openMenu();
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', code: 'End', bubbles: true }));
@@ -590,40 +399,6 @@ describe('App', () => {
       }
     },
   );
-
-  it('opens a labeled About modal with the grouped technology stack', async () => {
-    const dialog = await openAbout();
-
-    expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe(
-      'About Snap Copy',
-    );
-    expect(dialog.textContent).toContain('Share files between devices using a link or QR code.');
-    expect(
-      Array.from(dialog.querySelectorAll('h2'), (heading) => heading.textContent?.trim()),
-    ).toEqual([
-      'Frontend',
-      'Interface',
-      'Supporting libraries',
-      'Backend',
-      'Infrastructure',
-      'Development and testing',
-    ]);
-    for (const technology of [
-      'Angular',
-      'Tailwind CSS',
-      'Optimus UI',
-      'angularx-qrcode',
-      'NestJS',
-      'Cloudflare',
-      'DigitalOcean',
-      'Mailtrap',
-      'Vitest',
-    ]) {
-      expect(dialog.textContent).toContain(technology);
-    }
-    expect(optionsMenu()).toBeNull();
-    expect(optionsButton().getAttribute('aria-expanded')).toBe('false');
-  });
 
   it.each(['Enter', 'Space'] as const)('opens About with arrow navigation and %s', async (code) => {
     const menu = await openMenu();

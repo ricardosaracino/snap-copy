@@ -1,8 +1,7 @@
-import { Component, computed, DOCUMENT, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { MessageService } from '@openng/optimus-ui/api';
 import { Badge } from '@openng/optimus-ui/badge';
 import { Button, ButtonDirective, ButtonIcon } from '@openng/optimus-ui/button';
-import { Dialog } from '@openng/optimus-ui/dialog';
 import {
   FileSelectEvent,
   FileUpload,
@@ -11,8 +10,8 @@ import {
 } from '@openng/optimus-ui/fileupload';
 import { ProgressBar } from '@openng/optimus-ui/progressbar';
 import { Toast } from '@openng/optimus-ui/toast';
-import { QRCodeComponent } from 'angularx-qrcode';
 import { v4 as uuidv4 } from 'uuid';
+import { ShareDialog } from './share-dialog/share-dialog';
 import { uploadSignal } from './upload-signal';
 
 @Component({
@@ -27,16 +26,14 @@ import { uploadSignal } from './upload-signal';
     Button,
     ButtonDirective,
     ButtonIcon,
-    Dialog,
     FileUpload,
     ProgressBar,
-    QRCodeComponent,
+    ShareDialog,
     Toast,
   ],
   providers: [MessageService],
 })
 export class Upload {
-
   protected readonly uuid = uuidv4();
 
   protected readonly upload = uploadSignal(this.uuid);
@@ -45,16 +42,9 @@ export class Upload {
     () => new Set(this.upload.results().map((result) => result.file)),
   );
 
-  private readonly document = inject(DOCUMENT);
-
-  // Only evaluated when the browser opens the QR dialog, never during prerendering.
-  protected readonly downloadUrl = computed(
-    () => new URL(`download/${encodeURIComponent(this.uuid)}`, this.document.baseURI).href,
-  );
-
   protected uploadedCount = 0;
 
-  protected downloadDialogVisible = signal(false);
+  protected shareDialogVisible = signal(false);
 
   protected readonly retryButtonOptions = computed(() => ({
     disabled: this.upload.deleting() || this.upload.failures().length === 0,

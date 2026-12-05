@@ -14,6 +14,7 @@ export function progressFraction(
 }
 
 export function transferProgress(transfers: readonly ProgressTransfer[]): number {
+
   if (transfers.length === 0) {
     return 0;
   }
@@ -21,6 +22,7 @@ export function transferProgress(transfers: readonly ProgressTransfer[]): number
   let total = 0;
   let loaded = 0;
   let complete = true;
+
   for (const transfer of transfers) {
     const weight = Math.max(transfer.file.size, 1);
     total += weight;

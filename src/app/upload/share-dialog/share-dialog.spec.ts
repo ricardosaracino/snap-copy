@@ -1,0 +1,73 @@
+import { Component, input } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { QRCodeComponent } from 'angularx-qrcode';
+import { appConfig } from '../../app.config';
+import { ShareDialog } from './share-dialog';
+
+// Test the dialog's QR inputs without invoking the library's browser-only renderer.
+@Component({
+  // eslint-disable-next-line @angular-eslint/component-selector -- Match the replaced library component.
+  selector: 'qrcode',
+  template: '',
+})
+class QrCodeStub {
+  readonly qrdata = input.required<string>();
+  readonly width = input.required<number>();
+  readonly elementType = input.required<string>();
+}
+
+describe('ShareDialog', () => {
+  let fixture: ComponentFixture<ShareDialog>;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [ShareDialog],
+      providers: appConfig.providers,
+    })
+      .overrideComponent(ShareDialog, {
+        remove: { imports: [QRCodeComponent] },
+        add: { imports: [QrCodeStub] },
+      })
+      .compileComponents();
+    fixture = TestBed.createComponent(ShareDialog);
+    fixture.componentRef.setInput('uuid', 'shared group/encoded');
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    vi.restoreAllMocks();
+  });
+
+  it('defers the download URL and QR code while closed, including during prerendering', async () => {
+    const baseUri = vi.spyOn(document, 'baseURI', 'get').mockReturnValue('about:blank');
+
+    await fixture.whenStable();
+
+    expect(baseUri).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(fixture.debugElement.query(By.directive(QrCodeStub))).toBeNull();
+  });
+
+  it('uses the same absolute, encoded URL for the QR code and sharing link', async () => {
+    vi.spyOn(document, 'baseURI', 'get').mockReturnValue('https://snapcopy.example/tools/');
+    fixture.componentRef.setInput('visible', true);
+    await fixture.whenStable();
+
+    const url = 'https://snapcopy.example/tools/download/shared%20group%2Fencoded';
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]')!;
+    const link = dialog.querySelector<HTMLAnchorElement>('a')!;
+    const qrCode = fixture.debugElement.query(By.directive(QrCodeStub))
+      .componentInstance as QrCodeStub;
+
+    expect(link.href).toBe(url);
+    expect(link.textContent?.trim()).toBe(url);
+    expect(link.getAttribute('aria-label')).toBe('Open share link in a new tab');
+    expect(link.target).toBe('_blank');
+    expect(link.rel).toBe('noopener noreferrer');
+    expect(qrCode.qrdata()).toBe(url);
+    expect(dialog.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
+      'QR code for the share link',
+    );
+  });
+});

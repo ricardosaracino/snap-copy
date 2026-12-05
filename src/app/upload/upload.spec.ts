@@ -70,27 +70,60 @@ describe('Upload', () => {
     element.querySelector('.p-fileupload-content')!.dispatchEvent(event);
   }
 
-  function downloadButton(): HTMLButtonElement {
+  function shareButton(): HTMLButtonElement {
     return element.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
   }
 
-  it('shows the number of available files on the download button', async () => {
-    expect(downloadButton().textContent?.trim()).toBe('Download 0 Files');
-    expect(downloadButton().disabled).toBe(true);
+  it('shows the number of available files on the share button', async () => {
+    expect(shareButton().textContent?.trim()).toBe('Share 0 Files');
+    expect(shareButton().disabled).toBe(true);
 
     const file = new File(['contents'], 'a.txt');
     select(file);
     succeedRequest(http.expectOne({ method: 'POST', url: `/api/upload/${uuid}` }));
     await fixture.whenStable();
-    expect(downloadButton().textContent?.trim()).toBe('Download 1 Files');
-    expect(downloadButton().disabled).toBe(false);
+    expect(shareButton().textContent?.trim()).toBe('Share 1 Files');
+    expect(shareButton().disabled).toBe(false);
 
     fileRow(file.name).querySelector<HTMLButtonElement>('button')!.click();
     http.expectOne({ method: 'DELETE', url: `/api/upload/${uuid}/YS50eHQ` }).flush(null);
     await fixture.whenStable();
-    expect(downloadButton().textContent?.trim()).toBe('Download 0 Files');
-    expect(downloadButton().disabled).toBe(true);
+    expect(shareButton().textContent?.trim()).toBe('Share 0 Files');
+    expect(shareButton().disabled).toBe(true);
   });
+
+  it.each(['Close', 'Escape'] as const)(
+    'opens the share dialog, restores focus after %s, and supports reopening',
+    async (action) => {
+      const file = new File(['contents'], 'a.txt');
+      select(file);
+      succeedRequest(http.expectOne({ method: 'POST', url: `/api/upload/${uuid}` }));
+      await fixture.whenStable();
+
+      const trigger = shareButton();
+      trigger.focus();
+      trigger.click();
+      await fixture.whenStable();
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]')!;
+      const url = new URL(`download/${uuid}`, document.baseURI).href;
+      expect(dialog.querySelector<HTMLAnchorElement>('a')?.href).toBe(url);
+
+      if (action === 'Close') {
+        dialog.querySelector<HTMLButtonElement>('[aria-label="Close share dialog"]')!.click();
+      } else {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      }
+      await fixture.whenStable();
+
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+      trigger.click();
+      await fixture.whenStable();
+      expect(document.querySelector<HTMLAnchorElement>('[role="dialog"] a')?.href).toBe(url);
+      document.querySelector<HTMLButtonElement>('[aria-label="Close share dialog"]')!.click();
+      await fixture.whenStable();
+    },
+  );
 
   function uploadedName(request: HttpRequest<unknown>): string | undefined {
     const file = request.body instanceof FormData ? request.body.get('file') : null;
@@ -413,7 +446,7 @@ describe('Upload', () => {
 
     expect(uploader.files).toEqual([]);
     expect(uploader.uploadedFiles).toEqual([file]);
-    expect(downloadButton().textContent?.trim()).toBe('Download 1 Files');
+    expect(shareButton().textContent?.trim()).toBe('Share 1 Files');
     expect(messages.add).toHaveBeenCalledExactlyOnceWith(successToast(1));
     http.expectNone(() => true);
   });
@@ -652,7 +685,7 @@ describe('Upload', () => {
         succeedRequest(next);
         await fixture.whenStable();
         expect(uploader.uploadedFiles).toEqual([first, other]);
-        expect(downloadButton().textContent?.trim()).toBe('Download 2 Files');
+        expect(shareButton().textContent?.trim()).toBe('Share 2 Files');
         expect(messages.add).toHaveBeenCalledExactlyOnceWith(successToast(2));
       },
     );
@@ -693,7 +726,7 @@ describe('Upload', () => {
 
       expect(uploader.uploadedFiles).toEqual([...files, added]);
       expect(uploader.files).toEqual([]);
-      expect(downloadButton().textContent?.trim()).toBe('Download 5 Files');
+      expect(shareButton().textContent?.trim()).toBe('Share 5 Files');
       expect(messages.add).toHaveBeenCalledExactlyOnceWith(successToast(5));
     });
 
@@ -711,7 +744,7 @@ describe('Upload', () => {
       expect(uploader.uploadedFiles).toEqual([original]);
       expect(element.querySelectorAll('.p-fileupload-file')).toHaveLength(1);
       expect(element.querySelector('[aria-label="Overall upload progress"]')).toBeNull();
-      expect(downloadButton().textContent?.trim()).toBe('Download 1 Files');
+      expect(shareButton().textContent?.trim()).toBe('Share 1 Files');
       expect(messages.add).not.toHaveBeenCalled();
 
       const added = new File(['new'], 'b.txt');
@@ -721,7 +754,7 @@ describe('Upload', () => {
       succeedRequest(request);
       await fixture.whenStable();
       expect(uploader.uploadedFiles).toEqual([original, added]);
-      expect(downloadButton().textContent?.trim()).toBe('Download 2 Files');
+      expect(shareButton().textContent?.trim()).toBe('Share 2 Files');
       expect(messages.add).toHaveBeenCalledExactlyOnceWith(successToast(1));
     });
 
@@ -759,7 +792,7 @@ describe('Upload', () => {
         await fixture.whenStable();
         expect(uploader.files).toEqual([]);
         expect(uploader.uploadedFiles).toEqual([expected]);
-        expect(downloadButton().textContent?.trim()).toBe('Download 1 Files');
+        expect(shareButton().textContent?.trim()).toBe('Share 1 Files');
         expect(messages.add).toHaveBeenCalledExactlyOnceWith(successToast(1));
       },
     );
@@ -958,7 +991,7 @@ describe('Upload', () => {
       });
       await fixture.whenStable();
       expect(uploader.uploadedFiles).toEqual([other]);
-      expect(downloadButton().textContent?.trim()).toBe('Download 1 Files');
+      expect(shareButton().textContent?.trim()).toBe('Share 1 Files');
 
       select(replacement, original);
       const request = http.expectOne(`/api/upload/${uuid}`);
@@ -968,7 +1001,7 @@ describe('Upload', () => {
       expect(uploader.files).toEqual([]);
       expect(uploader.uploadedFiles).toEqual([other, replacement]);
       expect(element.querySelectorAll('.p-fileupload-file')).toHaveLength(2);
-      expect(downloadButton().textContent?.trim()).toBe('Download 2 Files');
+      expect(shareButton().textContent?.trim()).toBe('Share 2 Files');
     },
   );
 

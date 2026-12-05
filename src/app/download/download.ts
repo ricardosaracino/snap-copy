@@ -3,12 +3,12 @@ import { ActivatedRoute } from '@angular/router';
 import { ConfirmationService } from '@openng/optimus-ui/api';
 import { Button } from '@openng/optimus-ui/button';
 import { Card } from '@openng/optimus-ui/card';
-import { ConfirmDialog } from '@openng/optimus-ui/confirmdialog';
 import { DataView } from '@openng/optimus-ui/dataview';
-import { Dialog } from '@openng/optimus-ui/dialog';
 import { ProgressBar } from '@openng/optimus-ui/progressbar';
 import NoSleepApp from 'no-sleep-app';
+import { DownloadConfirmationDialog } from './download-confirmation-dialog/download-confirmation-dialog';
 import { downloadSignal } from './download-signal';
+import { DownloadSummaryDialog } from './download-summary-dialog/download-summary-dialog';
 
 const FILE_SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB'];
 
@@ -16,13 +16,14 @@ const FILE_SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB'];
   host: {
     class: 'block',
   },
-  imports: [Button, Card, ConfirmDialog, DataView, Dialog, ProgressBar],
+  imports: [Button, Card, DataView, DownloadConfirmationDialog, DownloadSummaryDialog, ProgressBar],
   providers: [ConfirmationService],
   selector: 'app-download',
   styleUrl: './download.scss',
   templateUrl: './download.html',
 })
 export class Download {
+
   protected readonly uuid = inject(ActivatedRoute).snapshot.paramMap.get('uuid')!;
 
   protected readonly downloads = downloadSignal(this.uuid);

@@ -1,0 +1,35 @@
+<p-dialog
+  (onHide)="hidden.emit()"
+  [(visible)]="visible"
+  [blockScroll]="true"
+  [dismissableMask]="true"
+  [draggable]="false"
+  [modal]="true"
+  [pt]="{ footer: { class: 'pt-4' } }"
+  [resizable]="false"
+  appendTo="body"
+  closeAriaLabel="Close About"
+  header="About Snap Copy"
+  styleClass="max-h-[calc(100dvh-2rem)] w-144 max-w-[calc(100vw-2rem)]"
+>
+  <p class="m-0 text-muted-color">Share files between devices using a link or QR code.</p>
+
+  <div class="mt-6 grid gap-6 sm:grid-cols-2">
+    @for (group of technologyGroups; track group.id) {
+      <section [attr.aria-labelledby]="'about-' + group.id">
+        <h2 [id]="'about-' + group.id" class="m-0 mb-2 text-base font-semibold">
+          {{ group.title }}
+        </h2>
+        <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
+          @for (technology of group.technologies; track technology) {
+            <li class="rounded-md bg-surface-800 px-2 py-1 text-sm">{{ technology }}</li>
+          }
+        </ul>
+      </section>
+    }
+  </div>
+
+  <ng-template #footer>
+    <p-button (onClick)="visible.set(false)" [autofocus]="true" label="Close"/>
+  </ng-template>
+</p-dialog>

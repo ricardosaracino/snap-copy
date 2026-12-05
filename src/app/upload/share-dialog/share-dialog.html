@@ -1,0 +1,33 @@
+<p-dialog
+  (onHide)="hidden.emit()"
+  [(visible)]="visible"
+  [blockScroll]="true"
+  [draggable]="false"
+  [modal]="true"
+  [resizable]="false"
+  appendTo="body"
+  closeAriaLabel="Close share dialog"
+  header="Share Files"
+  styleClass="w-96 max-w-[calc(100vw-2rem)]"
+>
+  @if (visible()) {
+    <div class="flex flex-col items-center gap-4">
+      <qrcode
+        [qrdata]="downloadUrl()"
+        [width]="256"
+        aria-label="QR code for the share link"
+        class="block w-full max-w-64 [&_svg]:h-auto [&_svg]:w-full"
+        elementType="svg"
+        role="img"
+      />
+      <a
+        [href]="downloadUrl()"
+        aria-label="Open share link in a new tab"
+        class="w-full text-center text-primary underline underline-offset-4 wrap-anywhere"
+        rel="noopener noreferrer"
+        target="_blank"
+      >{{ downloadUrl() }}</a
+      >
+    </div>
+  }
+</p-dialog>

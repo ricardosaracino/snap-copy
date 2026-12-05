@@ -144,12 +144,30 @@ describe('Download', () => {
   }
 
   it('announces loading and renders DataView rows with previews, names, and labeled downloads', async () => {
+    const card = element.querySelector('p-card');
+    const dataView = element.querySelector('p-card p-dataview');
+    const emptyMessage = dataView?.querySelector('.p-dataview-empty-message');
+    expect(card).not.toBeNull();
+    expect(dataView).not.toBeNull();
+    expect(emptyMessage?.querySelector('[role="status"]')?.textContent).toContain('Loading files');
+    expect(element.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(element.querySelector('[role="alert"]')).toBeNull();
+    expect(element.textContent).not.toContain('No files to download');
     expect(element.querySelector('section')?.getAttribute('aria-label')).toBe('Downloads');
-    expect(element.querySelector('[role="status"]')?.textContent).toContain('Loading files');
     expect(element.querySelector('section')?.getAttribute('aria-busy')).toBe('true');
+    const loadingBar = element.querySelector<HTMLElement>(
+      '[role="progressbar"][aria-label="Loading files"]',
+    );
+    expect(loadingBar?.classList.contains('p-progressbar-indeterminate')).toBe(true);
+    expect(loadingBar?.getAttribute('aria-valuenow')).toBeNull();
+    expect(element.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
     await showFiles();
 
-    expect(element.querySelector('p-dataview')).not.toBeNull();
+    expect(element.querySelector('[role="progressbar"]')).toBeNull();
+    expect(element.querySelector('p-card')).toBe(card);
+    expect(element.querySelector('p-card p-dataview')).toBe(dataView);
+    expect(element.querySelector('.p-dataview-empty-message')).toBeNull();
+    expect(element.querySelector('[role="status"]')).toBeNull();
     const rows = element.querySelectorAll('li');
     expect(rows).toHaveLength(2);
     expect(rows[0].textContent).toContain(photo.filename);
@@ -183,9 +201,20 @@ describe('Download', () => {
   });
 
   it('shows an empty state for a group without files', async () => {
+    const dataView = element.querySelector('p-card p-dataview');
+    expect(dataView).not.toBeNull();
     await showFiles([]);
 
-    expect(element.textContent).toContain('No files are available for this link.');
+    expect(element.querySelector('p-card p-dataview')).toBe(dataView);
+    const emptyMessage = dataView?.querySelector('.p-dataview-empty-message');
+    expect(
+      emptyMessage?.querySelector('[role="status"]')?.textContent?.replace(/\s+/g, ' ').trim(),
+    ).toBe(
+      'No files to download. They may have expired or been removed. Ask the sender to upload them again and share a new link.',
+    );
+    expect(element.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(element.textContent).not.toContain('Loading files');
+    expect(element.querySelector('[role="progressbar"]')).toBeNull();
     expect(element.querySelector('[role="alert"]')).toBeNull();
     expect(element.querySelector('button')).toBeNull();
     expect(NoSleepApp).not.toHaveBeenCalled();
@@ -193,11 +222,20 @@ describe('Download', () => {
   });
 
   it('shows a loading error with instructions to reload, without retrying automatically', async () => {
+    const dataView = element.querySelector('p-card p-dataview');
+    expect(dataView).not.toBeNull();
     http.expectOne(listUrl).flush({}, { status: 500, statusText: 'Server Error' });
     await fixture.whenStable();
 
-    expect(element.querySelector('[role="alert"]')?.textContent).toContain('Reload this page');
-    expect(element.textContent).not.toContain('No files are available');
+    expect(element.querySelector('p-card p-dataview')).toBe(dataView);
+    const emptyMessage = dataView?.querySelector('.p-dataview-empty-message');
+    expect(emptyMessage?.querySelector('[role="alert"]')?.textContent).toContain(
+      'Reload this page',
+    );
+    expect(element.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(element.querySelector('[role="status"]')).toBeNull();
+    expect(element.querySelector('[role="progressbar"]')).toBeNull();
+    expect(element.textContent).not.toContain('No files to download');
     expect(element.querySelector('button')).toBeNull();
     http.expectNone(() => true);
   });
@@ -259,6 +297,8 @@ describe('Download', () => {
     expect(downloadButton(photo.filename).disabled).toBe(true);
     expect(downloadButton(report.filename).disabled).toBe(true);
     expect(progressBar().getAttribute('aria-valuenow')).toBe('0');
+    expect(progressBar().classList.contains('p-progressbar-determinate')).toBe(true);
+    expect(element.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
     all.click();
     http.expectNone(() => true);
 

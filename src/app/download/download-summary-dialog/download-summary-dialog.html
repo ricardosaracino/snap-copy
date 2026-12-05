@@ -1,0 +1,19 @@
+<p-dialog
+  (onHide)="hidden.emit()"
+  [(visible)]="visible"
+  [blockScroll]="true"
+  [draggable]="false"
+  [modal]="true"
+  [resizable]="false"
+  appendTo="body"
+  closeAriaLabel="Close download summary"
+  header="Downloads finished"
+  styleClass="w-96 max-w-[calc(100vw-2rem)]"
+>
+  @if (visible()) {
+    <p class="m-0">{{ savedCount() }} saved · {{ failedCount() }} failed</p>
+    <div class="mt-4 flex justify-end">
+      <p-button (onClick)="visible.set(false)" [autofocus]="true" label="Done"/>
+    </div>
+  }
+</p-dialog>

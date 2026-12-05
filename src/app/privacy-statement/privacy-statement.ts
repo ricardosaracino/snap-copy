@@ -1,12 +1,14 @@
-import { Component } from '@angular/core';
+import { Component, model, output } from '@angular/core';
+import { Button } from '@openng/optimus-ui/button';
+import { Dialog } from '@openng/optimus-ui/dialog';
 
 @Component({
-  host: {
-    class: 'flex flex-col gap-5 text-sm leading-relaxed text-muted-color',
-  },
+  imports: [Button, Dialog],
   selector: 'app-privacy-statement',
   styleUrl: './privacy-statement.scss',
   templateUrl: './privacy-statement.html',
 })
 export class PrivacyStatement {
+  readonly visible = model(false);
+  readonly hidden = output<void>();
 }

@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { appConfig } from '../app.config';
 import { PrivacyStatement } from './privacy-statement';
 
 describe('PrivacyStatement', () => {
@@ -6,11 +7,17 @@ describe('PrivacyStatement', () => {
   let element: HTMLElement;
 
   beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [PrivacyStatement] }).compileComponents();
+    await TestBed.configureTestingModule({
+      imports: [PrivacyStatement],
+      providers: appConfig.providers,
+    }).compileComponents();
     fixture = TestBed.createComponent(PrivacyStatement);
+    fixture.componentRef.setInput('visible', true);
     await fixture.whenStable();
-    element = fixture.nativeElement as HTMLElement;
+    element = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]')!;
   });
+
+  afterEach(() => fixture.destroy());
 
   it('provides dated, labeled sections for the privacy statement', () => {
     expect(element.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-04');
