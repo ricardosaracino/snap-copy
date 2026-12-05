@@ -1,0 +1,4 @@
+Contact: mailto:support@snapcopy.cc
+Expires: 2027-12-01T00:00:00Z
+Preferred-Languages: en
+Canonical: https://snapcopy.cc/.well-known/security.txt

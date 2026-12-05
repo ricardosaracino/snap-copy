@@ -280,21 +280,38 @@ Deploy the complete browser output, including both HTML entrypoints and the gene
 Direct Angular CLI builds, `npm run watch`, and builds with npm lifecycle scripts disabled skip
 this step, so they won't work with the CSP below.
 
+### Security contact file
+
+[public/.well-known/security.txt](public/.well-known/security.txt) publishes vulnerability-reporting
+details at [https://snapcopy.cc/.well-known/security.txt](https://snapcopy.cc/.well-known/security.txt)
+using the [RFC 9116 format](https://www.rfc-editor.org/rfc/rfc9116.html). Send reports in English to
+`support@snapcopy.cc`. Angular's existing asset configuration copies the file to
+`dist/snap-copy/browser/.well-known/security.txt` during the build.
+
+Review the contact details and renew the file before its `Expires` timestamp. Set the new expiry
+less than one year into the future, then rebuild and deploy. Update `Canonical` if the public domain
+changes. The Nginx example below serves the file as UTF-8 plain text over the site's public HTTPS URL.
+
 ### Copy the build
 
 The site deploys to `/var/www/snapcopy/ui` on `ssh.snapcopy.cc`. Run this from a Bash shell at the
-repository root:
+repository root. Run each command separately and continue only if it succeeds:
 
 ```bash
-npm ci &&
-  npm run build &&
-  ssh root@ssh.snapcopy.cc 'cd /var/www/snapcopy/ui && find . -mindepth 1 -delete' &&
-  scp -r dist/snap-copy/browser/* root@ssh.snapcopy.cc:/var/www/snapcopy/ui/
+npm ci
+
+npm run build
+
+ssh root@ssh.snapcopy.cc 'find /var/www/snapcopy/ui -mindepth 1 -delete'
+
+scp -r dist/snap-copy/browser/. root@ssh.snapcopy.cc:/var/www/snapcopy/ui/
 ```
 
-The `&&` chain stops if any command fails. The SSH command clears everything inside the destination,
-including hidden files, but keeps the directory itself. Keep a copy of the previous complete
-browser build so you can roll back. The site may be unavailable while these commands replace files.
+The SSH command clears everything inside the destination, including hidden files, but keeps the
+directory itself. Keep a copy of the previous complete browser build so you can roll back. The site
+may be unavailable while these commands replace files. The `browser/.` source copies all build
+contents, including the hidden `.well-known` directory; using `browser/*` would skip that directory
+in Bash by default.
 
 ### Nginx reference configuration
 
@@ -337,6 +354,13 @@ server {
     try_files $uri =404;
   }
 
+  location = /.well-known/security.txt {
+    default_type text/plain;
+    charset utf-8;
+    expires -1;
+    try_files $uri =404;
+  }
+
   location /api/ {
     proxy_pass http://127.0.0.1:3000/;
     proxy_http_version 1.1;
@@ -360,7 +384,10 @@ trailing slash on `proxy_pass` strips `/api/` before forwarding requests. The up
 disabled buffering, and timeouts support file transfers. API responses keep the backend's cache
 headers.
 
-`expires -1` gives both HTML files `Cache-Control: no-cache` so browsers revalidate after deployment.
+`expires -1` gives both HTML files and `security.txt` `Cache-Control: no-cache` so browsers revalidate
+after deployment. The exact security-file location returns HTTP 404 if the file is missing instead
+of falling back to the Angular client shell.
+
 Keep security headers at server level. Under Nginx's default inheritance rules, a location with its
 own `add_header` directives won't inherit the server's headers. Using `always` includes the headers
 on error responses too. See the [Nginx headers reference](https://nginx.org/en/docs/http/ngx_http_headers_module.html).
@@ -398,6 +425,17 @@ The first four paths should return HTTP 200 with HTML and `Cache-Control: no-cac
 should return HTTP 200 as `image/png`, and the API check should return HTTP 404. Check that all six
 security headers are present, including on the API error. The sample download URL checks the
 client shell, so you don't need an existing file group.
+
+Check the security contact file's headers and contents too:
+
+```bash
+curl --fail --silent --show-error --max-time 30 --include https://snapcopy.cc/.well-known/security.txt
+```
+
+Expect HTTP 200, `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-cache`, and the same
+six security headers. The body should match `public/.well-known/security.txt`, with
+`Contact: mailto:support@snapcopy.cc`, English as the preferred language, the public HTTPS URL as
+`Canonical`, and an `Expires` timestamp in the future.
 
 Check that the homepage renders before JavaScript runs and that a direct download URL starts with
 the client shell. Use test data to check hydration, dialogs, QR sharing, previews, uploads,
