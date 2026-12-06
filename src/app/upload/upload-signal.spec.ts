@@ -92,6 +92,27 @@ describe('uploadSignal', () => {
     ]);
   });
 
+  it('uploads from index zero forward without reordering or mutating the supplied array', () => {
+    const files = Object.freeze([
+      new File([], 'z.txt', { lastModified: 2000 }),
+      new File([], 'a.txt', { lastModified: 3000 }),
+      new File([], 'm.txt', { lastModified: 1000 }),
+    ]);
+    const outcomes: UploadOutcome[] = [];
+    uploads.upload(files).subscribe((outcome) => outcomes.push(outcome));
+
+    for (const file of files) {
+      expect(uploads.uploadingFile()).toBe(file);
+      const request = http.expectOne(isUploadOf(file.name));
+      http.expectNone(() => true);
+      succeedRequest(request);
+    }
+
+    expect(outcomes.map((outcome) => outcome.file)).toEqual(files);
+    expect(uploads.uploadingFile()).toBeNull();
+    expect(uploads.uploaded()).toBe(true);
+  });
+
   it('accepts the FileList contract and snapshots it before subscription', () => {
     const files = [first, second];
     const fileList: FileList = Object.assign(files, {

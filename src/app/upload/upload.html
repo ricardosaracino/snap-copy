@@ -30,7 +30,7 @@
   <p-fileupload
     #uploader
     (drop)="$event.preventDefault()"
-    (onRemove)="upload.dismissFailure($event.file)"
+    (onRemove)="onRemoveFile($event.file)"
     (onRemoveUploadedFile)="onRemoveUploadedFile($event)"
     (onSelect)="onSelect($event)"
     (uploadHandler)="onRetry($event)"
@@ -39,7 +39,6 @@
     [multiple]="true"
     [pt]="{
       header: { class: 'flex-wrap px-8 pt-8' },
-      pcProgressBar: { root: { style: { display: 'none' } } },
     }"
     [showCancelButton]="false"
     [uploadButtonProps]="retryButtonOptions()"
@@ -67,6 +66,23 @@
 
     <ng-template #empty>
       <p class="py-3 text-muted-color">Drag and drop your files here to upload them.</p>
+    </ng-template>
+
+    <ng-template #content let-files let-messages="messages" let-uploadedFiles="uploadedFiles">
+      @for (message of messages; track message) {
+        <p-message [severity]="message.severity">{{ message.text }}</p-message>
+      }
+
+      @if (files.length > 0 || uploadedFiles.length > 0) {
+        <div class="p-fileupload-file-list">
+          @for (row of displayFiles(files, uploadedFiles); track row.file) {
+            <ng-container
+              [ngTemplateOutletContext]="{ $implicit: row.file, index: row.index }"
+              [ngTemplateOutlet]="file"
+            />
+          }
+        </div>
+      }
     </ng-template>
 
     <ng-template #file let-file let-index="index">

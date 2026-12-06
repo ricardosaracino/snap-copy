@@ -297,7 +297,7 @@ describe('Download', () => {
     http.expectNone(listUrl);
   });
 
-  it('downloads bottom to top with weighted progress while preserving the displayed order', async () => {
+  it('downloads top to bottom with weighted progress while preserving the displayed order', async () => {
     await showFiles([
       { ...photo, size: 100 },
       { ...report, size: 300 },
@@ -313,16 +313,16 @@ describe('Download', () => {
       'button[aria-label="Download all files"]',
     )!;
     all.click();
-    const reportRequest = http.expectOne(`${listUrl}/${report.encFilename}`);
-    http.expectNone(`${listUrl}/${photo.encFilename}`);
+    const imageRequest = http.expectOne(`${listUrl}/${photo.encFilename}`);
+    http.expectNone(`${listUrl}/${report.encFilename}`);
     fixture.detectChanges();
 
     expect(rowNames()).toEqual([photo.filename, report.filename]);
     expect(all.disabled).toBe(true);
     expectBadge(photo.filename, 'Pending', 'warn');
     expectBadge(report.filename, 'Pending', 'warn');
-    expectDownloading(photo.filename, false);
-    expectDownloading(report.filename, true);
+    expectDownloading(photo.filename, true);
+    expectDownloading(report.filename, false);
     expect(downloadButton(photo.filename).disabled).toBe(true);
     expect(downloadButton(report.filename).disabled).toBe(true);
     expect(progressBar().getAttribute('aria-valuenow')).toBe('0');
@@ -331,21 +331,21 @@ describe('Download', () => {
     all.click();
     http.expectNone(() => true);
 
-    reportRequest.event({ type: HttpEventType.DownloadProgress, loaded: 150, total: 300 });
+    imageRequest.event({ type: HttpEventType.DownloadProgress, loaded: 50, total: 100 });
     fixture.detectChanges();
-    expect(progressBar().getAttribute('aria-valuenow')).toBe('37');
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('12');
     expect(progressBar().querySelector<HTMLElement>('.p-progressbar-value')?.style.width).toBe(
-      '37%',
+      '12%',
     );
     expect(savedNames).toEqual([]);
 
-    reportRequest.flush(new Blob(['report']));
+    imageRequest.flush(new Blob(['image']));
     fixture.detectChanges();
     expect(rowNames()).toEqual([photo.filename, report.filename]);
-    expect(progressBar().getAttribute('aria-valuenow')).toBe('75');
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('25');
     expect(downloadButton(photo.filename).disabled).toBe(true);
-    expectBadge(report.filename, 'Completed', 'success');
-    expectBadge(photo.filename, 'Pending', 'warn');
+    expectBadge(report.filename, 'Pending', 'warn');
+    expectBadge(photo.filename, 'Completed', 'success');
     expectDownloading(report.filename, false);
     expectDownloading(photo.filename, false);
     expect(all.disabled).toBe(true);
@@ -356,27 +356,27 @@ describe('Download', () => {
     expect(all.querySelector('.p-button-loading-icon')).not.toBeNull();
     http.expectNone(() => true);
     vi.advanceTimersByTime(1);
-    const imageRequest = http.expectOne(`${listUrl}/${photo.encFilename}`);
-    imageRequest.event({ type: HttpEventType.DownloadProgress, loaded: 25, total: 100 });
+    const reportRequest = http.expectOne(`${listUrl}/${report.encFilename}`);
+    reportRequest.event({ type: HttpEventType.DownloadProgress, loaded: 150, total: 300 });
     fixture.detectChanges();
-    expect(progressBar().getAttribute('aria-valuenow')).toBe('81');
-    expectDownloading(photo.filename, true);
-    expectDownloading(report.filename, false);
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('62');
+    expectDownloading(photo.filename, false);
+    expectDownloading(report.filename, true);
 
-    imageRequest.event({ type: HttpEventType.DownloadProgress, loaded: 100, total: 100 });
+    reportRequest.event({ type: HttpEventType.DownloadProgress, loaded: 300, total: 300 });
     fixture.detectChanges();
     expect(progressBar().getAttribute('aria-valuenow')).toBe('99');
-    expect(savedNames).toEqual([report.filename]);
-    expectBadge(photo.filename, 'Pending', 'warn');
-    expectDownloading(photo.filename, true);
+    expect(savedNames).toEqual([photo.filename]);
+    expectBadge(report.filename, 'Pending', 'warn');
+    expectDownloading(report.filename, true);
     expect(completionDialog()).toBeNull();
     expect(sleepInstance().disable).not.toHaveBeenCalled();
-    imageRequest.flush(new Blob(['image']));
+    reportRequest.flush(new Blob(['report']));
     fixture.detectChanges();
 
     expect(element.querySelector('[aria-label="Overall download progress"]')).toBeNull();
     expect(all.disabled).toBe(false);
-    expect(savedNames).toEqual([report.filename, photo.filename]);
+    expect(savedNames).toEqual([photo.filename, report.filename]);
     expect(rowNames()).toEqual([photo.filename, report.filename]);
     expectBadge(photo.filename, 'Completed', 'success');
     expectBadge(report.filename, 'Completed', 'success');
@@ -445,7 +445,7 @@ describe('Download', () => {
     http.expectNone(listUrl);
   });
 
-  it('shows Retry to the left of Download and retries only failed files', async () => {
+  it('shows Retry to the left of Download and retries failed files from top to bottom', async () => {
     const notes: FileListItem = {
       ...report,
       encFilename: 'bm90ZXMudHh0',
@@ -455,10 +455,10 @@ describe('Download', () => {
     vi.useFakeTimers();
     const all = downloadAllButton();
     all.click();
-    http.expectOne(`${listUrl}/${notes.encFilename}`).error(new ProgressEvent('error'));
+    http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
     fixture.detectChanges();
     expect(retryButton()).toBeNull();
-    http.expectOne(`${listUrl}/${notes.encFilename}`).error(new ProgressEvent('error'));
+    http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
     fixture.detectChanges();
 
     expect(retryButton()?.textContent?.trim()).toBe('Retry 1 Files');
@@ -471,8 +471,8 @@ describe('Download', () => {
     vi.advanceTimersByTime(250);
     http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
     vi.advanceTimersByTime(250);
-    http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
-    http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
+    http.expectOne(`${listUrl}/${notes.encFilename}`).error(new ProgressEvent('error'));
+    http.expectOne(`${listUrl}/${notes.encFilename}`).error(new ProgressEvent('error'));
     fixture.detectChanges();
 
     expect(retryButton()?.textContent?.trim()).toBe('Retry 2 Files');
@@ -481,6 +481,8 @@ describe('Download', () => {
     expectBadge(report.filename, 'Completed', 'success');
     expectBadge(photo.filename, 'Failed', 'danger');
     expectBadge(notes.filename, 'Failed', 'danger');
+    expect(element.querySelectorAll('li')[0].textContent).toContain(notes.filename);
+    expect(element.querySelectorAll('li')[1].textContent).toContain(photo.filename);
     dismissCompletion();
     retryButton()!.click();
     fixture.detectChanges();
@@ -495,6 +497,9 @@ describe('Download', () => {
     expectDownloading(notes.filename, true);
     http.expectOne(`${listUrl}/${notes.encFilename}`).flush(new Blob(['notes']));
     vi.advanceTimersByTime(250);
+    fixture.detectChanges();
+    expectDownloading(notes.filename, false);
+    expectDownloading(photo.filename, true);
     http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['photo']));
     fixture.detectChanges();
 

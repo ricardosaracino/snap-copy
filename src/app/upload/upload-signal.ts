@@ -180,6 +180,7 @@ export function uploadSignal(uuid: string): UploadSignal {
   }
 
   function upload(files: FileList | readonly File[]): Observable<UploadOutcome> {
+
     const selection = Array.from(files);
 
     return defer(() => {

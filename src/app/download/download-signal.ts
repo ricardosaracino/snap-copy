@@ -198,10 +198,9 @@ export function downloadSignal(uuid: string): DownloadSignal {
 
     const current = state();
     const selected = new Set(selection.map((file) => file.encFilename));
-    // Download from the bottom up without changing the displayed file order.
+    // Snapshot the displayed top-to-bottom order before failed rows can move.
     const transfers = current.files
       .filter((file) => selected.has(file.encFilename) && !file.queued)
-      .reverse()
       .map((file): DownloadTransfer => ({ id: Symbol(), file, fraction: 0, status: 'pending' }));
 
     if (transfers.length === 0) {

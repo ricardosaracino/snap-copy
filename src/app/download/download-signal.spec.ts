@@ -169,7 +169,7 @@ describe('downloadSignal', () => {
     http.expectNone(() => true);
   });
 
-  it('retries only failed files after the active batch finishes', () => {
+  it('retries only failed files from top to bottom after the active batch finishes', () => {
     vi.useFakeTimers();
     const [first, second, third] = batchFiles;
     loadFiles([first, second, third]);
@@ -177,9 +177,9 @@ describe('downloadSignal', () => {
     http.expectNone(() => true);
     downloads.downloadAll();
 
-    http.expectOne(`${listUrl}/${third.encFilename}`).error(new ProgressEvent('error'));
+    http.expectOne(`${listUrl}/${first.encFilename}`).error(new ProgressEvent('error'));
     expect(downloads.failedCount()).toBe(0);
-    http.expectOne(`${listUrl}/${third.encFilename}`).error(new ProgressEvent('error'));
+    http.expectOne(`${listUrl}/${first.encFilename}`).error(new ProgressEvent('error'));
     expect(downloads.failedCount()).toBe(1);
     downloads.retryFailed();
     expect(downloads.failedCount()).toBe(1);
@@ -187,11 +187,16 @@ describe('downloadSignal', () => {
     vi.advanceTimersByTime(250);
     http.expectOne(`${listUrl}/${second.encFilename}`).flush(new Blob(['second']));
     vi.advanceTimersByTime(250);
-    http.expectOne(`${listUrl}/${first.encFilename}`).error(new ProgressEvent('error'));
-    http.expectOne(`${listUrl}/${first.encFilename}`).error(new ProgressEvent('error'));
+    http.expectOne(`${listUrl}/${third.encFilename}`).error(new ProgressEvent('error'));
+    http.expectOne(`${listUrl}/${third.encFilename}`).error(new ProgressEvent('error'));
     expect(downloads.failedCount()).toBe(2);
     expect(downloads.queuing()).toBe(false);
     expect(downloads.savedCount()).toBe(1);
+    expect(downloads.files().map((file) => file.encFilename)).toEqual([
+      third.encFilename,
+      first.encFilename,
+      second.encFilename,
+    ]);
 
     downloads.retryFailed();
     expect(downloads.savedCount()).toBe(0);
@@ -282,28 +287,28 @@ describe('downloadSignal', () => {
     downloads.downloadAll();
     expect(downloads.progress()).toBe(0);
     expect(downloads.queuing()).toBe(true);
-    const reportRequest = http.expectOne(`${listUrl}/${report.encFilename}`);
-    http.expectNone(`${listUrl}/${photo.encFilename}`);
-    reportRequest.event({ type: HttpEventType.DownloadProgress, loaded: 150, total: 300 });
-    expect(downloads.progress()).toBe(37);
+    const imageRequest = http.expectOne(`${listUrl}/${photo.encFilename}`);
+    http.expectNone(`${listUrl}/${report.encFilename}`);
+    imageRequest.event({ type: HttpEventType.DownloadProgress, loaded: 50, total: 100 });
+    expect(downloads.progress()).toBe(12);
     expect(saved).toEqual([]);
 
-    reportRequest.flush(new Blob(['report']));
-    expect(downloads.progress()).toBe(75);
+    imageRequest.flush(new Blob(['image']));
+    expect(downloads.progress()).toBe(25);
     expect(downloads.queuing()).toBe(true);
     vi.advanceTimersByTime(250);
-    const imageRequest = http.expectOne(`${listUrl}/${photo.encFilename}`);
-    imageRequest.event({ type: HttpEventType.DownloadProgress, loaded: 25, total: 100 });
-    expect(downloads.progress()).toBe(81);
-    imageRequest.event({ type: HttpEventType.DownloadProgress, loaded: 100, total: 100 });
+    const reportRequest = http.expectOne(`${listUrl}/${report.encFilename}`);
+    reportRequest.event({ type: HttpEventType.DownloadProgress, loaded: 150, total: 300 });
+    expect(downloads.progress()).toBe(62);
+    reportRequest.event({ type: HttpEventType.DownloadProgress, loaded: 300, total: 300 });
     expect(downloads.progress()).toBe(99);
-    expect(saved.map((file) => file.filename)).toEqual([report.filename]);
-    expect(downloads.files().map((file) => file.downloaded)).toEqual([false, true]);
+    expect(saved.map((file) => file.filename)).toEqual([photo.filename]);
+    expect(downloads.files().map((file) => file.downloaded)).toEqual([true, false]);
 
-    imageRequest.flush(new Blob(['image']));
+    reportRequest.flush(new Blob(['report']));
     expect(downloads.progress()).toBe(100);
     expect(downloads.queuing()).toBe(false);
-    expect(saved.map((file) => file.filename)).toEqual([report.filename, photo.filename]);
+    expect(saved.map((file) => file.filename)).toEqual([photo.filename, report.filename]);
     expect(downloads.files().map((file) => file.downloaded)).toEqual([true, true]);
   });
 
@@ -329,31 +334,23 @@ describe('downloadSignal', () => {
     vi.useFakeTimers();
     downloads.downloadAll();
     expect(downloads.files().map((file) => file.downloaded)).toEqual([false, false]);
-    http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report again']));
-    vi.advanceTimersByTime(250);
     http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['photo again']));
+    vi.advanceTimersByTime(250);
+    http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report again']));
     expect(downloads.files().map((file) => file.downloaded)).toEqual([true, true]);
   });
 
-  it('downloads bottom to top without reordering rows, pausing 250 ms between files', () => {
+  it('downloads top to bottom without reordering rows, pausing 250 ms between files', () => {
     vi.useFakeTimers();
     loadFiles(batchFiles);
     const displayedOrder = batchFiles.map((file) => file.filename);
-    const oldestFirst = [
-      batchFiles[5],
-      batchFiles[4],
-      batchFiles[3],
-      batchFiles[2],
-      batchFiles[1],
-      batchFiles[0],
-    ];
     downloads.downloadAll();
     expect(downloads.files().every((file) => file.queued)).toBe(true);
     expect(downloads.files().map((file) => file.filename)).toEqual(displayedOrder);
     downloads.downloadAll();
     downloads.download(downloads.files()[3]);
 
-    for (const [index, file] of oldestFirst.entries()) {
+    for (const [index, file] of batchFiles.entries()) {
       const request = http.expectOne(`${listUrl}/${file.encFilename}`);
       expect(
         downloads
@@ -377,16 +374,49 @@ describe('downloadSignal', () => {
         vi.advanceTimersByTime(1);
       }
     }
-    expect(saved.map((file) => file.filename)).toEqual(oldestFirst.map((file) => file.filename));
+    expect(saved.map((file) => file.filename)).toEqual(displayedOrder);
     expect(downloads.progress()).toBe(100);
     expect(downloads.queuing()).toBe(false);
+  });
+
+  it('preserves the active batch order when a failed row moves to the top', () => {
+    vi.useFakeTimers();
+    const [first, second, third, fourth] = batchFiles;
+    loadFiles([first, second, third, fourth]);
+    downloads.downloadAll();
+    http.expectOne(`${listUrl}/${first.encFilename}`).flush(new Blob(['first']));
+    vi.advanceTimersByTime(250);
+    http.expectOne(`${listUrl}/${second.encFilename}`).error(new ProgressEvent('error'));
+    http.expectOne(`${listUrl}/${second.encFilename}`).error(new ProgressEvent('error'));
+
+    expect(downloads.files().map((file) => file.encFilename)).toEqual([
+      second.encFilename,
+      first.encFilename,
+      third.encFilename,
+      fourth.encFilename,
+    ]);
+    http.expectNone(() => true);
+    vi.advanceTimersByTime(250);
+    http.expectOne(`${listUrl}/${third.encFilename}`).flush(new Blob(['third']));
+    vi.advanceTimersByTime(250);
+    http.expectOne(`${listUrl}/${fourth.encFilename}`).flush(new Blob(['fourth']));
+
+    expect(saved.map((file) => file.filename)).toEqual([
+      first.filename,
+      third.filename,
+      fourth.filename,
+    ]);
+    expect(downloads.failedCount()).toBe(1);
+    expect(downloads.savedCount()).toBe(3);
+    expect(downloads.queuing()).toBe(false);
+    http.expectNone(() => true);
   });
 
   it.each(['HTTP error', 'missing body', 'save error'])(
     'retries a %s immediately without advancing the queue or reporting failure',
     (failure) => {
       vi.useFakeTimers();
-      loadFiles();
+      loadFiles([report, photo]);
       downloads.downloadAll();
       const failed = http.expectOne(`${listUrl}/${report.encFilename}`);
       failed.event({ type: HttpEventType.DownloadProgress, loaded: 150, total: 300 });
@@ -408,10 +438,10 @@ describe('downloadSignal', () => {
       expect(downloads.progress()).toBe(0);
       expect(downloads.queuing()).toBe(true);
       expect(downloads.files().every((file) => file.error === null)).toBe(true);
-      expect(downloads.files().map((file) => file.downloading)).toEqual([false, true]);
+      expect(downloads.files().map((file) => file.downloading)).toEqual([true, false]);
       expect(downloads.files().map((file) => file.filename)).toEqual([
-        photo.filename,
         report.filename,
+        photo.filename,
       ]);
       expect(saved).toEqual([]);
 
@@ -436,7 +466,7 @@ describe('downloadSignal', () => {
     'waits 250 ms after a %s before starting the next download',
     (failure) => {
       vi.useFakeTimers();
-      loadFiles();
+      loadFiles([report, photo]);
       downloads.downloadAll();
       for (let attempt = 0; attempt < 2; attempt++) {
         const failed = http.expectOne(`${listUrl}/${report.encFilename}`);
@@ -533,14 +563,14 @@ describe('downloadSignal', () => {
     downloads.downloadAll();
 
     expect(download).toHaveBeenCalledOnce();
-    expect(downloads.progress()).toBe(75);
+    expect(downloads.progress()).toBe(25);
     expect(downloads.queuing()).toBe(true);
     vi.advanceTimersByTime(250);
     expect(download).toHaveBeenCalledTimes(2);
-    expect(progressAtStart).toEqual([0, 75]);
+    expect(progressAtStart).toEqual([0, 25]);
     expect(downloads.progress()).toBe(100);
     expect(downloads.queuing()).toBe(false);
-    expect(saved.map((file) => file.filename)).toEqual([report.filename, photo.filename]);
+    expect(saved.map((file) => file.filename)).toEqual([photo.filename, report.filename]);
     http.expectNone(() => true);
   });
 
@@ -548,16 +578,16 @@ describe('downloadSignal', () => {
     vi.useFakeTimers();
     loadFiles();
     downloads.downloadAll();
-    http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
+    http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['image']));
     vi.advanceTimersByTime(250);
-    const imageRequest = http.expectOne(`${listUrl}/${photo.encFilename}`);
-    expect(downloads.progress()).toBe(75);
+    const reportRequest = http.expectOne(`${listUrl}/${report.encFilename}`);
+    expect(downloads.progress()).toBe(25);
 
-    downloads.download(downloads.files()[1]);
-    expect(downloads.progress()).toBe(42);
-    http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report again']));
-    expect(downloads.progress()).toBe(85);
-    imageRequest.flush(new Blob(['image']));
+    downloads.download(downloads.files()[0]);
+    expect(downloads.progress()).toBe(20);
+    http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['image again']));
+    expect(downloads.progress()).toBe(40);
+    reportRequest.flush(new Blob(['report']));
     expect(downloads.progress()).toBe(100);
     expect(saved).toHaveLength(3);
   });
@@ -601,14 +631,14 @@ describe('downloadSignal', () => {
       { ...report, size: 0 },
     ]);
     downloads.downloadAll();
-    const reportRequest = http.expectOne(`${listUrl}/${report.encFilename}`);
-    reportRequest.event({ type: HttpEventType.DownloadProgress, loaded: 0, total: 0 });
+    const imageRequest = http.expectOne(`${listUrl}/${photo.encFilename}`);
+    imageRequest.event({ type: HttpEventType.DownloadProgress, loaded: 0, total: 0 });
     expect(downloads.progress()).toBe(0);
-    reportRequest.flush(new Blob([]));
+    imageRequest.flush(new Blob([]));
     expect(downloads.progress()).toBe(50);
     vi.advanceTimersByTime(250);
-    const imageRequest = http.expectOne(`${listUrl}/${photo.encFilename}`);
-    imageRequest.flush(new Blob([]));
+    const reportRequest = http.expectOne(`${listUrl}/${report.encFilename}`);
+    reportRequest.flush(new Blob([]));
     expect(downloads.progress()).toBe(100);
     expect(saved).toHaveLength(2);
   });
@@ -728,9 +758,9 @@ describe('downloadSignal', () => {
       loadFiles(batchFiles);
       downloads.downloadAll();
       if (retrying) {
-        http.expectOne(`${listUrl}/${batchFiles[5].encFilename}`).error(new ProgressEvent('error'));
+        http.expectOne(`${listUrl}/${batchFiles[0].encFilename}`).error(new ProgressEvent('error'));
       }
-      const request = http.expectOne(`${listUrl}/${batchFiles[5].encFilename}`);
+      const request = http.expectOne(`${listUrl}/${batchFiles[0].encFilename}`);
       request.event({ type: HttpEventType.DownloadProgress, loaded: 50, total: 100 });
       expect(downloads.progress()).toBeGreaterThan(0);
       expect(downloads.files().filter((file) => file.downloading)).toHaveLength(1);
@@ -751,7 +781,7 @@ describe('downloadSignal', () => {
     vi.useFakeTimers();
     loadFiles(batchFiles);
     downloads.downloadAll();
-    http.expectOne(`${listUrl}/${batchFiles[5].encFilename}`).flush(new Blob(['file']));
+    http.expectOne(`${listUrl}/${batchFiles[0].encFilename}`).flush(new Blob(['file']));
     expect(downloads.files().some((file) => file.downloading)).toBe(false);
     vi.advanceTimersByTime(125);
     http.expectNone(() => true);
