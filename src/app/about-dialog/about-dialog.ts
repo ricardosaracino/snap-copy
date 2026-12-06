@@ -10,14 +10,20 @@ import { Dialog } from '@openng/optimus-ui/dialog';
 })
 export class AboutDialog {
 
-  readonly visible = model(false);
+  readonly = model(false);
   readonly hidden = output<void>();
 
   protected readonly technologyGroups = [
     {
       id: 'frontend',
       title: 'Frontend',
-      technologies: ['Angular', 'Angular CDK', 'TypeScript', 'RxJS'],
+      technologies: [
+        'Angular 22',
+        'Angular CDK 22',
+        'Angular SSR (prerendering)',
+        'TypeScript 6',
+        'RxJS',
+      ],
     },
     {
       id: 'interface',
@@ -25,7 +31,7 @@ export class AboutDialog {
       technologies: [
         'HTML',
         'Sass/SCSS',
-        'Tailwind CSS',
+        'Tailwind CSS 4',
         'Optimus UI and themes',
         'OpenNG Icons',
         'Open Sans',
@@ -50,7 +56,7 @@ export class AboutDialog {
     {
       id: 'infrastructure',
       title: 'Infrastructure',
-      technologies: ['Cloudflare', 'DigitalOcean', 'Mailtrap'],
+      technologies: ['Cloudflare', 'DigitalOcean', 'Nginx', 'Mailtrap'],
     },
     {
       id: 'development',
