@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { MessageService } from '@openng/optimus-ui/api';
 import { Badge } from '@openng/optimus-ui/badge';
-import { Button, ButtonDirective, ButtonIcon } from '@openng/optimus-ui/button';
+import { Button } from '@openng/optimus-ui/button';
 import {
   FileSelectEvent,
   FileUpload,
@@ -21,16 +21,7 @@ import { uploadSignal } from './upload-signal';
   selector: 'app-upload',
   styleUrl: './upload.scss',
   templateUrl: './upload.html',
-  imports: [
-    Badge,
-    Button,
-    ButtonDirective,
-    ButtonIcon,
-    FileUpload,
-    ProgressBar,
-    ShareDialog,
-    Toast,
-  ],
+  imports: [Badge, Button, FileUpload, ProgressBar, ShareDialog, Toast],
   providers: [MessageService],
 })
 export class Upload {
@@ -55,7 +46,9 @@ export class Upload {
   private readonly fileUpload = viewChild.required(FileUpload);
 
   protected onSelect(event: FileSelectEvent): void {
+
     const names = new Set(this.upload.results().map((result) => result.file.name));
+
     const accepted = new Set<File>();
 
     for (let index = 0; index < event.currentFiles.length;) {

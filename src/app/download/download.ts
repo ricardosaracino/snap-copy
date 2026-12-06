@@ -1,6 +1,7 @@
 import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ConfirmationService } from '@openng/optimus-ui/api';
+import { Badge } from '@openng/optimus-ui/badge';
 import { Button } from '@openng/optimus-ui/button';
 import { Card } from '@openng/optimus-ui/card';
 import { DataView } from '@openng/optimus-ui/dataview';
@@ -16,7 +17,15 @@ const FILE_SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB'];
   host: {
     class: 'block',
   },
-  imports: [Button, Card, DataView, DownloadConfirmationDialog, DownloadSummaryDialog, ProgressBar],
+  imports: [
+    Badge,
+    Button,
+    Card,
+    DataView,
+    DownloadConfirmationDialog,
+    DownloadSummaryDialog,
+    ProgressBar,
+  ],
   providers: [ConfirmationService],
   selector: 'app-download',
   styleUrl: './download.scss',
@@ -45,7 +54,7 @@ export class Download {
     this.destroyRef.onDestroy(() => this.stopNoSleep());
 
     effect(() => {
-      if (this.bulkActive() && !this.downloads.downloading()) {
+      if (this.bulkActive() && !this.downloads.queuing()) {
         this.bulkActive.set(false);
         this.stopNoSleep();
         this.downloadDialogVisible.set(true);
@@ -54,9 +63,10 @@ export class Download {
   }
 
   protected onDownloadAll(): void {
+
     if (
       this.downloads.loading() ||
-      this.downloads.downloading() ||
+      this.downloads.queuing() ||
       this.downloads.files().length === 0
     ) {
       return;
@@ -79,10 +89,11 @@ export class Download {
   }
 
   protected startDownloadBatch(retryFailed = false): void {
+
     if (
       this.destroyRef.destroyed ||
       this.downloads.loading() ||
-      this.downloads.downloading() ||
+      this.downloads.queuing() ||
       (retryFailed ? this.downloads.failedCount() === 0 : this.downloads.files().length === 0)
     ) {
       return;
@@ -90,6 +101,7 @@ export class Download {
 
     this.downloadDialogVisible.set(false);
     this.bulkActive.set(true);
+
     this.stopNoSleep();
     const noSleep = new NoSleepApp({ strategy: 'wakeLock' in navigator ? 'wakeLock' : 'video' });
     this.noSleep = noSleep;

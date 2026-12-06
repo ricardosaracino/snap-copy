@@ -22,6 +22,9 @@ import { progressFraction, transferProgress } from '../transfer-progress';
 
 export interface DownloadItem extends Omit<FileListItem, 'thumbnailUrl'> {
   readonly thumbnailSrc: string | null;
+  readonly downloaded: boolean;
+  /** Selected for download and waiting or running. */
+  readonly queued: boolean;
   readonly downloading: boolean;
   readonly error: string | null;
 }
@@ -31,7 +34,7 @@ export interface DownloadSignal {
   readonly savedCount: Signal<number>;
   readonly failedCount: Signal<number>;
   readonly loading: Signal<boolean>;
-  readonly downloading: Signal<boolean>;
+  readonly queuing: Signal<boolean>;
   readonly progress: Signal<number>;
   readonly error: Signal<string | null>;
 
@@ -76,7 +79,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
     error: null,
   });
 
-  const downloading = computed(() => state().files.some((file) => file.downloading));
+  const queuing = computed(() => state().files.some((file) => file.queued));
 
   const objectUrls = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -88,7 +91,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
     objectUrls.clear();
     state.update((current) => ({
       ...current,
-      files: current.files.map((file) => ({ ...file, downloading: false })),
+      files: current.files.map((file) => ({ ...file, queued: false, downloading: false })),
       transfers: [],
     }));
   });
@@ -103,6 +106,8 @@ export function downloadSignal(uuid: string): DownloadSignal {
           files: files.map(({ thumbnailUrl, ...file }) => ({
             ...file,
             thumbnailSrc: thumbnailUrl ? `${baseUrl}/${thumbnailUrl.replace(/^\/+/, '')}` : null,
+            downloaded: false,
+            queued: false,
             downloading: false,
             error: null,
           })),
@@ -117,6 +122,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
     });
 
   function updateProgress(transfer: DownloadTransfer, event: HttpDownloadProgressEvent): void {
+
     const fraction = progressFraction(event.loaded, event.total, transfer.file.size);
 
     state.update((current) => ({
@@ -128,13 +134,16 @@ export function downloadSignal(uuid: string): DownloadSignal {
   }
 
   function settleTransfer(transfer: DownloadTransfer, status: 'downloaded' | 'failed'): void {
+
     const filename = transfer.file.encFilename;
     const failed = status === 'failed';
     const error = failed ? 'Could not download this file. Select Download to try again.' : null;
 
     state.update((current) => {
       const files = current.files.map((file) =>
-        file.encFilename === filename ? { ...file, downloading: false, error } : file,
+        file.encFilename === filename
+          ? { ...file, downloaded: !failed, queued: false, downloading: false, error }
+          : file,
       );
 
       return {
@@ -153,6 +162,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
   }
 
   function saveFile(response: HttpResponse<Blob>, file: DownloadItem): void {
+
     if (response.body === null) {
       throw new Error('The download response has no body.');
     }
@@ -181,6 +191,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
   }
 
   function startDownloads(selection: readonly DownloadItem[]): void {
+
     if (destroyRef.destroyed) {
       return;
     }
@@ -189,7 +200,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
     const selected = new Set(selection.map((file) => file.encFilename));
     // Download from the bottom up without changing the displayed file order.
     const transfers = current.files
-      .filter((file) => selected.has(file.encFilename) && !file.downloading)
+      .filter((file) => selected.has(file.encFilename) && !file.queued)
       .reverse()
       .map((file): DownloadTransfer => ({ id: Symbol(), file, fraction: 0, status: 'pending' }));
 
@@ -203,10 +214,12 @@ export function downloadSignal(uuid: string): DownloadSignal {
     state.set({
       ...current,
       files: current.files.map((file) =>
-        accepted.has(file.encFilename) ? { ...file, downloading: true, error: null } : file,
+        accepted.has(file.encFilename)
+          ? { ...file, downloaded: false, queued: true, downloading: false, error: null }
+          : file,
       ),
       transfers: [
-        ...(downloading()
+        ...(queuing()
           ? current.transfers.filter(
             (transfer) =>
               transfer.status !== 'failed' || !accepted.has(transfer.file.encFilename),
@@ -220,7 +233,14 @@ export function downloadSignal(uuid: string): DownloadSignal {
   }
 
   function downloadFile(transfer: DownloadTransfer): Observable<HttpResponse<Blob>> {
+
     return defer(() => {
+      state.update((current) => ({
+        ...current,
+        files: current.files.map((file) =>
+          file.encFilename === transfer.file.encFilename ? { ...file, downloading: true } : file,
+        ),
+      }));
       updateProgress(transfer, { type: HttpEventType.DownloadProgress, loaded: 0 });
       return api.downloadFileEvents(uuid, transfer.file.encFilename);
     }).pipe(
@@ -248,7 +268,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
   }
 
   function downloadAll(): void {
-    if (downloading()) {
+    if (queuing()) {
       return;
     }
 
@@ -256,7 +276,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
   }
 
   function retryFailed(): void {
-    if (downloading()) {
+    if (queuing()) {
       return;
     }
 
@@ -283,7 +303,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
     ),
     failedCount: computed(() => state().files.filter((file) => file.error !== null).length),
     loading: computed(() => state().loading),
-    downloading,
+    queuing,
     progress: computed(() => transferProgress(state().transfers)),
     error: computed(() => state().error),
     download,

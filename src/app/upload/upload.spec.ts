@@ -190,6 +190,17 @@ describe('Upload', () => {
     return row!;
   }
 
+  function expectRemoveButton(name: string, state: { loading: boolean; disabled: boolean }): void {
+    const button = fileRow(name).querySelector<HTMLButtonElement>('button')!;
+    expect(button.getAttribute('aria-label')).toBe(`Remove ${name}`);
+    expect(button.disabled).toBe(state.disabled);
+    expect(button.querySelector('.p-button-loading-icon') !== null).toBe(state.loading);
+    expect(button.querySelector('.pi-times') !== null).toBe(!state.loading);
+    expect(
+      button.querySelector('.p-button-loading-icon, .pi-times')?.getAttribute('aria-hidden'),
+    ).toBe('true');
+  }
+
   function progressBar(): HTMLElement {
     const bar = element.querySelector<HTMLElement>(
       '[role="progressbar"][aria-label="Overall upload progress"]',
@@ -380,7 +391,7 @@ describe('Upload', () => {
     expect(messages.add).toHaveBeenNthCalledWith(2, successToast(1));
   });
 
-  it('uploads on selection and shows completed badges as individual files succeed', async () => {
+  it('moves the remove-button spinner as individual uploads complete', async () => {
     const first = new File(['a'], 'a.txt');
     const second = new File(['b'], 'b.txt');
     select(first, second);
@@ -392,8 +403,13 @@ describe('Upload', () => {
     expect(uploader.disabled).toBeFalsy();
     expect(element.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(false);
     expect(chooseButton().matches(':disabled')).toBe(false);
-    expect(fileRow('a.txt').querySelector('button')?.disabled).toBe(true);
-    expect(fileRow('b.txt').querySelector('button')?.disabled).toBe(true);
+    expectRemoveButton(first.name, { loading: true, disabled: true });
+    expectRemoveButton(second.name, { loading: false, disabled: true });
+
+    request.event({ type: HttpEventType.UploadProgress, loaded: 100, total: 100 });
+    await fixture.whenStable();
+    expectRemoveButton(first.name, { loading: true, disabled: true });
+    expectRemoveButton(second.name, { loading: false, disabled: true });
 
     succeedRequest(request);
     await fixture.whenStable();
@@ -402,8 +418,8 @@ describe('Upload', () => {
     expect(uploader.files).toEqual([second]);
     expect(fileRow('a.txt').textContent).toContain('Completed');
     expect(fileRow('b.txt').textContent).toContain('Pending');
-    expect(fileRow('a.txt').querySelector('button')?.disabled).toBe(true);
-    expect(fileRow('b.txt').querySelector('button')?.disabled).toBe(true);
+    expectRemoveButton(first.name, { loading: false, disabled: true });
+    expectRemoveButton(second.name, { loading: true, disabled: true });
     expect(retryButton().matches(':disabled')).toBe(true);
     expect(element.querySelector('section')?.getAttribute('aria-busy')).toBe('true');
     expect(messages.add).not.toHaveBeenCalled();
@@ -416,8 +432,8 @@ describe('Upload', () => {
     expect(fileRow('b.txt').textContent).toContain('Completed');
     expect(uploader.disabled).toBeFalsy();
     expect(retryButton().disabled).toBe(true);
-    expect(fileRow('a.txt').querySelector('button')?.disabled).toBe(false);
-    expect(fileRow('b.txt').querySelector('button')?.disabled).toBe(false);
+    expectRemoveButton(first.name, { loading: false, disabled: false });
+    expectRemoveButton(second.name, { loading: false, disabled: false });
     expect(element.querySelector('section')?.getAttribute('aria-busy')).toBe('false');
     expect(element.querySelector('section')?.getAttribute('aria-busy')).toBe('false');
     expect(messages.add).toHaveBeenCalledExactlyOnceWith(successToast(2));
@@ -440,6 +456,7 @@ describe('Upload', () => {
     expect(retryButton().disabled).toBe(true);
     expect(uploader.uploadedFiles).toEqual([]);
     expect(uploader.files).toEqual([file]);
+    expectRemoveButton(file.name, { loading: true, disabled: true });
 
     succeed(file);
     await fixture.whenStable();
@@ -448,6 +465,7 @@ describe('Upload', () => {
     expect(uploader.uploadedFiles).toEqual([file]);
     expect(shareButton().textContent?.trim()).toBe('Share 1 Files');
     expect(messages.add).toHaveBeenCalledExactlyOnceWith(successToast(1));
+    expectRemoveButton(file.name, { loading: false, disabled: false });
     http.expectNone(() => true);
   });
 
@@ -464,6 +482,8 @@ describe('Upload', () => {
     await fixture.whenStable();
     expect(messages.add).not.toHaveBeenCalled();
     expect(progressBar().getAttribute('aria-valuenow')).toBe('0');
+    expectRemoveButton(failed.name, { loading: false, disabled: true });
+    expectRemoveButton(completed.name, { loading: true, disabled: true });
 
     succeed(completed);
     await fixture.whenStable();
@@ -472,6 +492,8 @@ describe('Upload', () => {
     expect(uploader.uploadedFiles).toEqual([completed]);
     expect(fileRow('failed.txt').textContent).toContain('Pending');
     expect(fileRow('completed.txt').textContent).toContain('Completed');
+    expectRemoveButton(failed.name, { loading: false, disabled: false });
+    expectRemoveButton(completed.name, { loading: false, disabled: false });
     expect(messages.add).toHaveBeenCalledExactlyOnceWith(failureToast);
     expect(element.querySelector('[aria-label="Overall upload progress"]')).toBeNull();
     expect(element.querySelector('.p-toast-message-error[role="alert"]')?.textContent).toContain(
@@ -489,12 +511,16 @@ describe('Upload', () => {
     expect(retryButton().matches(':disabled')).toBe(true);
     expect(progressBar().style.display).not.toBe('none');
     expect(progressBar().getAttribute('aria-valuenow')).toBe('0');
+    expectRemoveButton(failed.name, { loading: true, disabled: true });
+    expectRemoveButton(completed.name, { loading: false, disabled: true });
     succeedRequest(retry);
     await fixture.whenStable();
 
     expect(uploader.files).toEqual([]);
     expect(uploader.uploadedFiles).toEqual([completed, failed]);
     expect(fileRow('failed.txt').textContent).toContain('Completed');
+    expectRemoveButton(failed.name, { loading: false, disabled: false });
+    expectRemoveButton(completed.name, { loading: false, disabled: false });
     expect(element.querySelector('[aria-label="Overall upload progress"]')).toBeNull();
     expect(messages.add).toHaveBeenCalledTimes(2);
     expect(messages.add).toHaveBeenNthCalledWith(2, successToast(1));
@@ -511,6 +537,8 @@ describe('Upload', () => {
     failUpload('second.txt');
     await fixture.whenStable();
     expect(messages.add).toHaveBeenCalledExactlyOnceWith(failureToast);
+    expectRemoveButton('first.txt', { loading: false, disabled: false });
+    expectRemoveButton('second.txt', { loading: false, disabled: false });
 
     retryButton().click();
     failUpload('first.txt');
@@ -522,6 +550,8 @@ describe('Upload', () => {
     expect(messages.add).toHaveBeenCalledTimes(2);
     expect(messages.add).toHaveBeenNthCalledWith(2, failureToast);
     expect(element.querySelector('section')?.getAttribute('aria-busy')).toBe('false');
+    expectRemoveButton('first.txt', { loading: false, disabled: false });
+    expectRemoveButton('second.txt', { loading: false, disabled: false });
   });
 
   it('appends selections to the shared queue while selection stays available', async () => {
@@ -537,6 +567,9 @@ describe('Upload', () => {
     http.expectNone(() => true);
     await fixture.whenStable();
     expect(uploader.files).toEqual(files);
+    expectRemoveButton(files[0].name, { loading: true, disabled: true });
+    expectRemoveButton(files[3].name, { loading: false, disabled: true });
+    expectRemoveButton(files[4].name, { loading: false, disabled: true });
     expect(fileRow('3.txt').querySelector('button')?.disabled).toBe(true);
     expect(fileRow('4.txt').querySelector('button')?.disabled).toBe(true);
     fileRow('4.txt').querySelector<HTMLButtonElement>('button')!.click();
@@ -551,6 +584,8 @@ describe('Upload', () => {
     await fixture.whenStable();
     expect(element.querySelector('section')?.getAttribute('aria-busy')).toBe('true');
     expect(fileRow('0.txt').querySelector('button')?.disabled).toBe(true);
+    expectRemoveButton(files[0].name, { loading: false, disabled: true });
+    expectRemoveButton(files[4].name, { loading: true, disabled: true });
     expect(messages.add).not.toHaveBeenCalled();
 
     succeed(files[4]);
@@ -911,8 +946,8 @@ describe('Upload', () => {
     expect(retryButton().disabled).toBe(true);
     expect(element.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(true);
     expect(element.querySelector('section')?.getAttribute('aria-busy')).toBe('true');
-    expect(fileRow(second.name).querySelector('button')?.disabled).toBe(true);
-    expect(fileRow(failed.name).querySelector('button')?.disabled).toBe(true);
+    expectRemoveButton(second.name, { loading: false, disabled: true });
+    expectRemoveButton(failed.name, { loading: false, disabled: true });
     fileRow(second.name).querySelector<HTMLButtonElement>('button')!.click();
     retryButton().click();
     const drop = new Event('drop', { bubbles: true, cancelable: true });

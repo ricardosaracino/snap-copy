@@ -36,6 +36,7 @@ export type UploadOutcome = UploadSuccess | UploadFailure;
 
 export interface UploadSignal {
   readonly uploading: Signal<boolean>;
+  readonly uploadingFile: Signal<File | null>;
   readonly deleting: Signal<boolean>;
   readonly uploaded: Signal<boolean>;
   readonly progress: Signal<number>;
@@ -50,6 +51,7 @@ export interface UploadSignal {
 }
 
 interface UploadState {
+  readonly activeTransferId: symbol | null;
   readonly deleting: boolean;
   readonly transfers: readonly UploadTransfer[];
   readonly results: readonly UploadSuccess[];
@@ -73,6 +75,7 @@ export function uploadSignal(uuid: string): UploadSignal {
   const queue = new Subject<Observable<unknown>>();
 
   const state = signal<UploadState>({
+    activeTransferId: null,
     deleting: false,
     transfers: [],
     results: [],
@@ -87,7 +90,12 @@ export function uploadSignal(uuid: string): UploadSignal {
 
   // Clear state before cancellation completes the callers' subscriptions.
   destroyRef.onDestroy(() => {
-    state.update((current) => ({ ...current, deleting: false, transfers: [] }));
+    state.update((current) => ({
+      ...current,
+      activeTransferId: null,
+      deleting: false,
+      transfers: [],
+    }));
   });
 
   queue.pipe(concatAll(), takeUntilDestroyed(destroyRef)).subscribe();
@@ -130,6 +138,7 @@ export function uploadSignal(uuid: string): UploadSignal {
 
   function uploadFile(transfer: UploadTransfer): Observable<UploadOutcome> {
     return defer(() => {
+      state.update((current) => ({ ...current, activeTransferId: transfer.id }));
       updateProgress(transfer, { type: HttpEventType.UploadProgress, loaded: 0 });
       return api.uploadFileEvents(uuid, transfer.file);
     }).pipe(
@@ -156,6 +165,8 @@ export function uploadSignal(uuid: string): UploadSignal {
       tap((outcome) => {
         state.update((current) => ({
           ...current,
+          activeTransferId:
+            current.activeTransferId === transfer.id ? null : current.activeTransferId,
           transfers: current.transfers.map((item) =>
             item.id === transfer.id
               ? { ...item, fraction: outcome.status === 'uploaded' ? 1 : 0, status: outcome.status }
@@ -211,6 +222,10 @@ export function uploadSignal(uuid: string): UploadSignal {
       return enqueue(from(transfers).pipe(concatMap(uploadFile)), () => {
         state.update((current) => ({
           ...current,
+          activeTransferId:
+            current.activeTransferId !== null && ids.has(current.activeTransferId)
+              ? null
+              : current.activeTransferId,
           transfers: current.transfers.filter(
             (transfer) => transfer.status !== 'pending' || !ids.has(transfer.id),
           ),
@@ -281,6 +296,12 @@ export function uploadSignal(uuid: string): UploadSignal {
 
   return {
     uploading,
+    uploadingFile: computed(() => {
+      const current = state();
+      return (
+        current.transfers.find((transfer) => transfer.id === current.activeTransferId)?.file ?? null
+      );
+    }),
     deleting,
     progress: computed(() => transferProgress(state().transfers)),
     uploaded: computed(() => {

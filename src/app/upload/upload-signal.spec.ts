@@ -56,6 +56,7 @@ describe('uploadSignal', () => {
 
   it('starts idle without making a request', () => {
     expect(uploads.uploading()).toBe(false);
+    expect(uploads.uploadingFile()).toBeNull();
     expect(uploads.deleting()).toBe(false);
     expect(uploads.uploaded()).toBe(false);
     expect(uploads.progress()).toBe(0);
@@ -69,10 +70,12 @@ describe('uploadSignal', () => {
     uploads.upload([first, second] as const).subscribe((outcome) => outcomes.push(outcome));
 
     expect(uploads.uploading()).toBe(true);
+    expect(uploads.uploadingFile()).toBe(first);
     expect(uploads.uploaded()).toBe(false);
     http.expectNone(isUploadOf(second.name));
     succeed(first.name);
     expect(uploads.uploading()).toBe(true);
+    expect(uploads.uploadingFile()).toBe(second);
     expect(uploads.uploaded()).toBe(false);
     expect(uploads.results()).toEqual([
       { status: 'uploaded', file: first, encFilename: 'YS50eHQ' },
@@ -80,6 +83,7 @@ describe('uploadSignal', () => {
 
     succeed(second.name);
     expect(uploads.uploading()).toBe(false);
+    expect(uploads.uploadingFile()).toBeNull();
     expect(uploads.uploaded()).toBe(true);
     expect(uploads.failures()).toEqual([]);
     expect(outcomes).toEqual([
@@ -149,6 +153,7 @@ describe('uploadSignal', () => {
     for (const [index, file] of files.entries()) {
       const request = http.expectOne(isUploadOf(file.name));
       request.event({ type: HttpEventType.UploadProgress, loaded: 100, total: 100 });
+      expect(uploads.uploadingFile()).toBe(file);
       expect(uploads.progress()).toBe(Math.min(99, (index + 1) * 25));
       expect(outcomes).toHaveLength(index);
       expect(request.cancelled).toBe(false);
@@ -158,6 +163,7 @@ describe('uploadSignal', () => {
 
     expect(uploads.progress()).toBe(100);
     expect(outcomes).toHaveLength(4);
+    expect(uploads.uploadingFile()).toBeNull();
   });
 
   it('includes overlapping selections and resets only when new work is accepted while idle', () => {
@@ -224,6 +230,7 @@ describe('uploadSignal', () => {
 
     const retry = http.expectOne(isUploadOf(first.name));
     http.expectNone(() => true);
+    expect(uploads.uploadingFile()).toBe(first);
     expect(uploads.progress()).toBe(0);
     expect(uploads.uploading()).toBe(true);
     expect(uploads.failures()).toEqual([]);
@@ -234,6 +241,7 @@ describe('uploadSignal', () => {
     expect(uploads.progress()).toBe(40);
     succeedRequest(retry);
     expect(outcomes).toHaveLength(1);
+    expect(uploads.uploadingFile()).toBe(second);
     expect(uploads.results().map((result) => result.file)).toEqual([first]);
     succeed(second.name);
 
@@ -241,6 +249,7 @@ describe('uploadSignal', () => {
     expect(uploads.uploaded()).toBe(true);
     expect(uploads.failures()).toEqual([]);
     expect(outcomes.map((outcome) => outcome.file)).toEqual([first, second]);
+    expect(uploads.uploadingFile()).toBeNull();
     http.expectNone(() => true);
   });
 
@@ -260,19 +269,24 @@ describe('uploadSignal', () => {
 
     uploads.upload([first]).subscribe();
     expect(uploads.progress()).toBe(10);
+    expect(uploads.uploadingFile()).toBe(second);
     http.expectNone(isUploadOf(first.name));
     succeedRequest(active);
+    expect(uploads.uploadingFile()).toBe(first);
     const retry = http.expectOne(isUploadOf(first.name));
     retry.event({ type: HttpEventType.UploadProgress, loaded: 80, total: 100 });
     expect(uploads.progress()).toBe(90);
     retry.error(new ProgressEvent('error'));
     http.expectOne(isUploadOf(first.name)).error(new ProgressEvent('error'));
     expect(uploads.progress()).toBe(50);
+    expect(uploads.uploadingFile()).toBeNull();
     expect(uploads.uploaded()).toBe(false);
 
     uploads.upload([first]).subscribe();
     expect(uploads.progress()).toBe(0);
+    expect(uploads.uploadingFile()).toBe(first);
     succeed(first.name);
+    expect(uploads.uploadingFile()).toBeNull();
     expect(uploads.progress()).toBe(100);
     expect(uploads.results()).toHaveLength(2);
   });
@@ -441,6 +455,7 @@ describe('uploadSignal', () => {
 
     for (const file of files.slice(0, 4)) {
       const request = http.expectOne(isUploadOf(file.name));
+      expect(uploads.uploadingFile()).toBe(file);
       http.expectNone(() => true);
       expect(firstComplete).not.toHaveBeenCalled();
       succeedRequest(request);
@@ -454,6 +469,7 @@ describe('uploadSignal', () => {
     expect(uploads.uploaded()).toBe(false);
     for (const file of files.slice(4)) {
       const request = http.expectOne(isUploadOf(file.name));
+      expect(uploads.uploadingFile()).toBe(file);
       http.expectNone(() => true);
       succeedRequest(request);
     }
@@ -462,6 +478,7 @@ describe('uploadSignal', () => {
     expect(secondOutcomes.map((outcome) => outcome.file)).toEqual(files.slice(4));
     expect(uploads.results()).toHaveLength(6);
     expect(uploads.uploading()).toBe(false);
+    expect(uploads.uploadingFile()).toBeNull();
     expect(uploads.uploaded()).toBe(true);
   });
 
@@ -487,6 +504,7 @@ describe('uploadSignal', () => {
 
     for (const file of [first, replacement, second, lastReplacement]) {
       const request = http.expectOne(isUploadOf(file.name));
+      expect(uploads.uploadingFile()).toBe(file);
       expect((request.request.body as FormData).get('file')).toMatchObject({ size: file.size });
       http.expectNone(() => true);
       succeedRequest(request);
@@ -539,6 +557,7 @@ describe('uploadSignal', () => {
       return {
         cancelled: active.cancelled,
         uploading: uploads.uploading(),
+        uploadingFile: uploads.uploadingFile(),
         uploaded: uploads.uploaded(),
         progress: uploads.progress(),
       };
@@ -552,6 +571,7 @@ describe('uploadSignal', () => {
     const expectedCompletionState = {
       cancelled: true,
       uploading: false,
+      uploadingFile: null,
       uploaded: false,
       progress: 0,
     };
@@ -570,8 +590,10 @@ describe('uploadSignal', () => {
 
     expect(request.cancelled).toBe(true);
     expect(uploads.uploading()).toBe(false);
+    expect(uploads.uploadingFile()).toBeNull();
     expect(uploads.uploaded()).toBe(false);
     uploads.upload([second]).subscribe();
+    expect(uploads.uploadingFile()).toBe(second);
     succeed('b.txt');
     expect(uploads.uploaded()).toBe(true);
   });
@@ -582,14 +604,18 @@ describe('uploadSignal', () => {
     const cancelledRequests = http.match(() => true);
     uploads.upload([first, second]).subscribe();
     http.expectNone(() => true);
+    expect(uploads.uploadingFile()).toBe(cancelledFiles[0]);
 
     subscription.unsubscribe();
 
     expect(cancelledRequests.every((request) => request.cancelled)).toBe(true);
     http.expectNone(isUploadOf('3.txt'));
     expect(uploads.uploading()).toBe(true);
+    expect(uploads.uploadingFile()).toBe(first);
     succeed('a.txt');
+    expect(uploads.uploadingFile()).toBe(second);
     succeed('b.txt');
+    expect(uploads.uploadingFile()).toBeNull();
     expect(uploads.results().map((result) => result.file)).toEqual([first, second]);
     expect(uploads.uploaded()).toBe(true);
   });
@@ -603,6 +629,7 @@ describe('uploadSignal', () => {
 
     expect(active.cancelled).toBe(false);
     expect(uploads.uploading()).toBe(true);
+    expect(uploads.uploadingFile()).toBe(first);
     succeedRequest(active);
     succeed(second.name);
     succeed('c.txt');
@@ -724,11 +751,14 @@ describe('uploadSignal', () => {
     const replacement = new File(['replacement'], first.name);
     uploads.upload([replacement]).subscribe();
     http.expectNone(isUploadOf(first.name));
+    expect(uploads.uploadingFile()).toBeNull();
 
     deletion.flush(null, { status: 204, statusText: 'No Content' });
     expect(uploads.deleting()).toBe(false);
     expect(uploads.uploading()).toBe(true);
+    expect(uploads.uploadingFile()).toBe(replacement);
     succeed(replacement.name);
+    expect(uploads.uploadingFile()).toBeNull();
 
     expect(uploads.results().map((result) => result.file)).toEqual([replacement]);
     expect(uploads.uploaded()).toBe(true);
@@ -846,6 +876,7 @@ describe('uploadSignal', () => {
 
     expect(uploadFile).toHaveBeenCalledExactlyOnceWith('group/one', first);
     expect(uploads.uploading()).toBe(false);
+    expect(uploads.uploadingFile()).toBeNull();
     expect(uploads.results().map((result) => result.file)).toEqual([first]);
   });
 
@@ -856,9 +887,11 @@ describe('uploadSignal', () => {
     succeed('a.txt');
 
     expect(uploads.uploading()).toBe(true);
+    expect(uploads.uploadingFile()).toBe(second);
     expect(uploads.uploaded()).toBe(false);
     succeed('b.txt');
     expect(uploads.uploading()).toBe(false);
+    expect(uploads.uploadingFile()).toBeNull();
     expect(uploads.uploaded()).toBe(true);
   });
 });

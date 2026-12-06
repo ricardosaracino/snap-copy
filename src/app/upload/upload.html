@@ -100,20 +100,20 @@
               [value]="completed ? uploader.completedLabel() : uploader.pendingLabel"
             />
           </div>
-          <button
-            (click)="
+          <p-button
+            (onClick)="
               completed ? uploader.removeUploadedFile(index) : uploader.remove($event, index)
             "
-            [attr.aria-label]="'Remove ' + file.name"
+            [ariaLabel]="'Remove ' + file.name"
             [disabled]="upload.uploading() || upload.deleting()"
+            [loading]="upload.uploadingFile() === file"
+            [pt]="{ icon: { 'aria-hidden': 'true' } }"
             [rounded]="true"
             [text]="true"
-            pButton
+            icon="pi pi-times"
             severity="danger"
             type="button"
-          >
-            <i aria-hidden="true" class="pi pi-times" pButtonIcon></i>
-          </button>
+          />
         </div>
       </div>
     </ng-template>

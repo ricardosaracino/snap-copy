@@ -1,4 +1,4 @@
-@if (downloads.loading() || downloads.downloading()) {
+@if (downloads.loading() || downloads.queuing()) {
   <div class="sticky top-0 z-10">
     @if (downloads.loading()) {
       <p-progressbar
@@ -56,7 +56,7 @@
               @if (downloads.failedCount() > 0) {
                 <p-button
                   (onClick)="startDownloadBatch(true)"
-                  [disabled]="downloads.downloading()"
+                  [disabled]="downloads.queuing()"
                   [outlined]="true"
                   [pt]="{ root: { 'aria-haspopup': 'dialog' } }"
                   ariaLabel="Retry failed files"
@@ -68,8 +68,8 @@
               <p-button
                 #downloadAllButton
                 (onClick)="onDownloadAll()"
-                [disabled]="downloads.downloading()"
-                [loading]="downloads.downloading()"
+                [disabled]="downloads.queuing()"
+                [loading]="downloads.queuing()"
                 [pt]="{ root: { 'aria-haspopup': 'dialog' } }"
                 ariaLabel="Download all files"
                 class="shrink-0"
@@ -126,16 +126,24 @@
                     }
                   </div>
                 </div>
-                <p-button
-                  (onClick)="downloads.download(file)"
-                  [ariaLabel]="'Download ' + file.filename"
-                  [disabled]="downloads.downloading()"
-                  [loading]="downloads.downloading()"
-                  [rounded]="true"
-                  [text]="true"
-                  class="shrink-0 self-end sm:self-auto"
-                  icon="pi pi-download"
-                />
+                <div class="flex shrink-0 items-center gap-4 self-end sm:self-auto">
+                  <div class="flex w-28 justify-end">
+                    <p-badge
+                      [severity]="file.error ? 'danger' : file.downloaded ? 'success' : 'warn'"
+                      [value]="file.error ? 'Failed' : file.downloaded ? 'Completed' : 'Pending'"
+                    />
+                  </div>
+                  <p-button
+                    (onClick)="downloads.download(file)"
+                    [ariaLabel]="'Download ' + file.filename"
+                    [disabled]="downloads.queuing()"
+                    [loading]="file.downloading"
+                    [rounded]="true"
+                    [text]="true"
+                    class="shrink-0"
+                    icon="pi pi-download"
+                  />
+                </div>
               </li>
             }
           </ul>
