@@ -12,7 +12,46 @@
   header="About Snap Copy"
   styleClass="max-h-[calc(100dvh-2rem)] w-144 max-w-[calc(100vw-2rem)]"
 >
-  <p class="m-0 text-muted-color">Share files between devices using a link or QR code.</p>
+  <p class="m-0 text-muted-color">
+    Share files between devices using a link or QR code. No account required.
+  </p>
+
+  <section aria-labelledby="about-sharing" class="mt-6">
+    <h2 class="m-0 mb-2 text-base font-semibold" id="about-sharing">File sharing</h2>
+    <ul class="m-0 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-color">
+      <li>Choose or drop files up to 100 MB each.</li>
+      <li>
+        Preview images and download files individually or in a batch, with retry controls for failed
+        transfers.
+      </li>
+      <li>Files are stored temporarily and scheduled for cleanup after approximately one hour.</li>
+    </ul>
+    <p class="m-0 mt-2 text-sm leading-relaxed text-muted-color">
+      Anyone with the sharing link can access the files while they're available.
+    </p>
+  </section>
+
+  <section aria-labelledby="about-security" class="mt-6">
+    <h2 class="m-0 mb-2 text-base font-semibold" id="about-security">Security reporting</h2>
+    <p class="m-0 text-sm leading-relaxed text-muted-color">
+      Report security vulnerabilities to
+      <a
+        class="rounded-sm text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+        href="mailto:support@snapcopy.cc"
+      >support&#64;snapcopy.cc</a
+      >.
+    </p>
+    <p class="m-0 mt-2 text-sm leading-relaxed">
+      <a
+        aria-label="Security reporting details (opens in a new tab)"
+        class="rounded-sm text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+        href="/.well-known/security.txt"
+        rel="noopener noreferrer"
+        target="_blank"
+      >Security reporting details</a
+      >
+    </p>
+  </section>
 
   <div class="mt-6 grid gap-6 sm:grid-cols-2">
     @for (group of technologyGroups; track group.id) {

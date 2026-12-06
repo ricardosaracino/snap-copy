@@ -16,7 +16,7 @@ describe('AboutDialog', () => {
 
   afterEach(() => fixture.destroy());
 
-  it('opens a labeled About modal with the grouped technology stack', async () => {
+  it('opens a labeled About modal with sharing details and the grouped technology stack', async () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     fixture.componentRef.setInput('visible', true);
     await fixture.whenStable();
@@ -26,9 +26,12 @@ describe('AboutDialog', () => {
       'About Snap Copy',
     );
     expect(dialog.textContent).toContain('Share files between devices using a link or QR code.');
+    expect(dialog.textContent).toContain('No account required.');
     expect(
       Array.from(dialog.querySelectorAll('h2'), (heading) => heading.textContent?.trim()),
     ).toEqual([
+      'File sharing',
+      'Security reporting',
       'Frontend',
       'Interface',
       'Supporting libraries',
@@ -37,17 +40,41 @@ describe('AboutDialog', () => {
       'Development and testing',
     ]);
     for (const technology of [
-      'Angular',
-      'Tailwind CSS',
+      'Angular 22',
+      'Angular CDK 22',
+      'Angular SSR (prerendering)',
+      'TypeScript 6',
+      'Tailwind CSS 4',
       'Optimus UI',
       'angularx-qrcode',
       'NestJS',
       'Cloudflare',
       'DigitalOcean',
+      'Nginx',
       'Mailtrap',
       'Vitest',
     ]) {
       expect(dialog.textContent).toContain(technology);
     }
+  });
+
+  it('links to support email and opens security reporting details in a new tab', async () => {
+    fixture.componentRef.setInput('visible', true);
+    await fixture.whenStable();
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]')!;
+    const links = Array.from(dialog.querySelectorAll<HTMLAnchorElement>('a'));
+    const emailLink = links.find((link) => link.textContent?.trim() === 'support@snapcopy.cc')!;
+    const detailsLink = links.find(
+      (link) => link.textContent?.trim() === 'Security reporting details',
+    )!;
+
+    expect(emailLink.getAttribute('href')).toBe('mailto:support@snapcopy.cc');
+    expect(detailsLink.getAttribute('href')).toBe('/.well-known/security.txt');
+    expect(detailsLink.target).toBe('_blank');
+    expect(detailsLink.relList.contains('noopener')).toBe(true);
+    expect(detailsLink.relList.contains('noreferrer')).toBe(true);
+    expect(detailsLink.getAttribute('aria-label')).toBe(
+      'Security reporting details (opens in a new tab)',
+    );
   });
 });
