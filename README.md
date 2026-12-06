@@ -315,14 +315,15 @@ in Bash by default.
 
 ### Nginx reference configuration
 
-This example assumes Cloudflare handles public HTTPS, Nginx serves an HTTP origin on port 80,
-and the API listens on `127.0.0.1:3000`. These assumptions haven't been checked against the running
-server. The site file is `/etc/nginx/conf.d/snapcopy.conf`, included from the `http` block of
-`/etc/nginx/nginx.conf`. Keep the global `mime.types` include.
+Cloudflare handles public HTTPS and connects to the Nginx HTTPS origin on port 443. The API listens
+on `127.0.0.1:3000`. This matches the origin configuration checked on December 6, 2026. The site
+file is `/etc/nginx/conf.d/snapcopy.conf`, included from the `http` block of `/etc/nginx/nginx.conf`.
+Keep the global `mime.types` include and the origin certificate files shown below. Merge changes
+into the existing site configuration, preserving any additional default-server rejection blocks.
 
 ```nginx
 server {
-  listen 80;
+  listen 443 ssl;
   server_name snapcopy.cc;
 
   root /var/www/snapcopy/ui;
@@ -333,12 +334,16 @@ server {
   access_log /var/log/nginx/snapcopy-access.log;
   error_log /var/log/nginx/snapcopy-error.log;
 
-  add_header Strict-Transport-Security "max-age=31536000" always;
+  ssl_protocols TLSv1.2 TLSv1.3;
+  ssl_certificate /etc/nginx/ssl/snapcopy-origin.pem;
+  ssl_certificate_key /etc/nginx/ssl/snapcopy-origin.key;
+
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
   add_header X-Content-Type-Options "nosniff" always;
   add_header X-Frame-Options "DENY" always;
   add_header Referrer-Policy "no-referrer" always;
   add_header Cross-Origin-Resource-Policy "same-origin" always;
-  add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://cloudflareinsights.com; media-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';" always;
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'nonce-$request_id' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://cloudflareinsights.com; media-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';" always;
 
   location / {
     try_files $uri $uri/ /index.csr.html;
@@ -346,11 +351,15 @@ server {
 
   location = /index.html {
     expires -1;
+    etag off;
+    if_modified_since off;
     try_files $uri =404;
   }
 
   location = /index.csr.html {
     expires -1;
+    etag off;
+    if_modified_since off;
     try_files $uri =404;
   }
 
@@ -385,8 +394,11 @@ disabled buffering, and timeouts support file transfers. API responses keep the 
 headers.
 
 `expires -1` gives both HTML files and `security.txt` `Cache-Control: no-cache` so browsers revalidate
-after deployment. The exact security-file location returns HTTP 404 if the file is missing instead
-of falling back to the Angular client shell.
+after deployment. Both HTML locations disable ETags and modification-date validation so a
+conditional request receives a fresh HTTP 200 response, keeping the CSP nonce and HTML together.
+Keep Cloudflare caching disabled for HTML; cache rules must not override this behavior. The exact
+security-file location returns HTTP 404 if the file is missing instead of falling back to the
+Angular client shell.
 
 Keep security headers at server level. Under Nginx's default inheritance rules, a location with its
 own `add_header` directives won't inherit the server's headers. Using `always` includes the headers
@@ -400,9 +412,23 @@ move to separate files. `style-src 'unsafe-inline'` allows prerendered and runti
 styles. The image rules allow upload previews and generated images, and `media-src data:` supports
 the fallback that keeps the device awake.
 
-The policy doesn't use hashes or nonces tied to a release, so a normal app deployment only needs
-to replace the complete browser output. HSTS takes effect on public HTTPS responses. You'll still
-need to configure the HTTP-to-HTTPS redirect and edge TLS separately in your hosting setup.
+Cloudflare JavaScript Detections adds an inline bot-check script after the build output leaves
+the origin. The postbuild step cannot externalize that injected script. The CSP therefore includes
+`'nonce-$request_id'`: Nginx supplies a new nonce for each response, and Cloudflare reads the CSP
+response header and attaches that nonce to the scripts it injects. Keep bot checks enabled and
+deliver the CSP as an HTTP header, as described in
+[Cloudflare's CSP guidance](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/javascript-detections/#if-you-have-a-content-security-policy-csp).
+
+The nonce source was verified against the deployed OpenSSL-enabled Nginx 1.20.1 build, whose
+[`$request_id` implementation](https://github.com/nginx/nginx/blob/release-1.20.1/src/http/ngx_http_variables.c#L2054)
+uses 16 OpenSSL-generated random bytes, encoded as hexadecimal. Recheck the nonce generator when
+changing the Nginx version or build. Never replace the response nonce with a fixed value or copy
+the script hash from a console error: Cloudflare's injected script changes between requests.
+
+App scripts remain external files, so normal app releases still deploy the complete processed
+browser output. Nginx generates nonces at request time; they aren't stored in the build. HSTS takes
+effect on public HTTPS responses. Configure the public HTTP-to-HTTPS redirect and edge TLS in
+Cloudflare, and retain HTTPS between Cloudflare and the origin.
 
 ### Verify and roll back
 
@@ -425,6 +451,16 @@ The first four paths should return HTTP 200 with HTML and `Cache-Control: no-cac
 should return HTTP 200 as `image/png`, and the API check should return HTTP 404. Check that all six
 security headers are present, including on the API error. The sample download URL checks the
 client shell, so you don't need an existing file group.
+
+Fetch each HTML path twice and confirm the `script-src` nonce changes between responses. HTML
+should have no ETag and should remain uncached at Cloudflare (`DYNAMIC` or `BYPASS`, not `HIT`).
+Repeat an HTML request with its previous `Last-Modified` value in `If-Modified-Since`; it should
+return HTTP 200 with a fresh nonce and body, rather than HTTP 304.
+
+In a fresh browser session, inspect the bot-check script under `/cdn-cgi/challenge-platform/` and
+confirm its nonce matches the page's CSP response header. When inspecting a script through the
+DOM, use its `.nonce` property. Check that no inline-script CSP violation occurs on either the
+homepage or a direct download URL, and that the app still renders and responds to controls.
 
 Check the security contact file's headers and contents too:
 
