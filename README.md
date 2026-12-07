@@ -54,20 +54,20 @@ See the [npm approval documentation](https://docs.npmjs.com/cli/v11/commands/npm
 
 These commands use the tools installed in the project.
 
-| Task                                                  | Command                     |
-|-------------------------------------------------------|-----------------------------|
-| Development server                                    | `npm start`                 |
-| Production build, including postbuild processing      | `npm run build`             |
-| Watch a development build                             | `npm run watch`             |
-| Unit tests once                                       | `npm test -- --watch=false` |
-| Unit tests in watch mode                              | `npm test`                  |
-| Environment launcher and script externalization tests | `npm run test:config`       |
-| All lint checks                                       | `npm run lint`              |
-| TypeScript and template lint                          | `npm run lint:app`          |
-| CSS and SCSS lint                                     | `npm run lint:styles`       |
-| Apply supported lint fixes                            | `npm run lint:fix`          |
-| Format the project                                    | `npm run format`            |
-| Check project formatting                              | `npm run format:check`      |
+| Task                                             | Command                     |
+|--------------------------------------------------|-----------------------------|
+| Development server                               | `npm start`                 |
+| Production build, including postbuild processing | `npm run build`             |
+| Watch a development build                        | `npm run watch`             |
+| Unit tests once                                  | `npm test -- --watch=false` |
+| Unit tests in watch mode                         | `npm test`                  |
+| Environment launcher and CSP validation tests    | `npm run test:config`       |
+| All lint checks                                  | `npm run lint`              |
+| TypeScript and template lint                     | `npm run lint:app`          |
+| CSS and SCSS lint                                | `npm run lint:styles`       |
+| Apply supported lint fixes                       | `npm run lint:fix`          |
+| Format the project                               | `npm run format`            |
+| Check project formatting                         | `npm run format:check`      |
 
 App tests run through the Angular CLI unit-test builder with Vitest and jsdom. The `.spec.ts`
 files sit alongside the components and state helpers they test. `test:config` uses Node's test
@@ -314,15 +314,24 @@ with HTTP 404 if the file is missing.
 ## Build and deployment
 
 `npm run build` writes the production static site to `dist/snap-copy/browser/`.
-The `postbuild` step runs [externalize-inline-scripts.mjs](scripts/externalize-inline-scripts.mjs).
-It moves executable inline scripts into `inline-*.js` files named by their content hash, keeping
-the scripts in the same positions and execution order. JSON-LD and Angular's JSON hydration data
-stay in the HTML. Prerendering and critical CSS stay enabled too.
+The `postbuild` step runs [validate-csp.mjs](scripts/validate-csp.mjs). It checks both HTML
+entrypoints without rewriting them or creating extra JavaScript files. Angular's small event-replay
+and stylesheet-activation scripts stay inline, in their generated execution order, so rendering
+doesn't wait for separate startup-script requests. JSON-LD, hydration data, prerendering, and
+critical CSS stay intact.
+
+The root element in [src/index.html](src/index.html) has
+`ngCspNonce="__SNAP_COPY_CSP_NONCE__"`. Angular copies this placeholder to generated script and style
+nonces. The Nginx HTML locations below replace every occurrence with the current response's CSP
+nonce. Apply that one-time configuration before deploying this build; serving the placeholder
+unchanged under the production CSP blocks the inline scripts. No per-build CSP hashes or Nginx
+configuration updates are needed afterward.
 
 Deploy the complete browser output, including both HTML entrypoints, the generated scripts, and
 their `.js.map` files.
 Direct Angular CLI builds, `npm run watch`, and builds with npm lifecycle scripts disabled skip
-this step, so they won't work with the CSP below.
+validation. Use `npm run build` for releases. `npm start` works without response substitution because
+the development server doesn't send the production CSP.
 
 ### Production source maps
 
@@ -352,7 +361,9 @@ changes. The Nginx example below serves the file as UTF-8 plain text over the si
 ### Copy the build
 
 The site deploys to `/var/www/snapcopy/ui` on `ssh.snapcopy.cc`. Run this from a Bash shell at the
-repository root. Run each command separately and continue only if it succeeds:
+repository root after applying the one-time Nginx nonce configuration below. Later releases only
+need the static-file copy; they don't need an Nginx edit or reload. Run each command separately and
+continue only if it succeeds:
 
 ```bash
 npm ci
@@ -412,6 +423,9 @@ server {
     expires -1;
     etag off;
     if_modified_since off;
+    sub_filter_once off;
+    sub_filter '__SNAP_COPY_CSP_NONCE__' $request_id;
+    gzip_static off;
     try_files $uri =404;
   }
 
@@ -419,6 +433,9 @@ server {
     expires -1;
     etag off;
     if_modified_since off;
+    sub_filter_once off;
+    sub_filter '__SNAP_COPY_CSP_NONCE__' $request_id;
+    gzip_static off;
     try_files $uri =404;
   }
 
@@ -489,6 +506,11 @@ headers.
 `llms.txt`, and `ard.json`) `Cache-Control: no-cache` so clients revalidate after deployment. Both HTML
 locations disable ETags and modification-date validation so a conditional request receives a fresh
 HTTP 200 response, keeping the CSP nonce and HTML together.
+The HTML locations replace all nonce placeholders with `$request_id`, matching the CSP header.
+Nginx's substitution filter defaults to `text/html`; `gzip_static off` prevents precompressed HTML
+from bypassing substitution. Ordinary response gzip can remain enabled. The deployed Nginx build
+includes `--with-http_sub_module`; retain that module when upgrading. See the
+[Nginx substitution filter reference](https://nginx.org/en/docs/http/ngx_http_sub_module.html).
 Keep Cloudflare caching disabled for HTML; cache rules must not override this behavior or the
 metadata files' revalidation policy. The exact locations for these metadata files return HTTP 404
 if the corresponding file is missing instead of falling back to the Angular client shell.
@@ -504,14 +526,16 @@ on error responses too. See the [Nginx headers reference](https://nginx.org/en/d
 ### CSP compatibility
 
 The CSP allows same-origin JavaScript and the Cloudflare analytics origins listed above. The
-postbuild step rejects inline event handlers, JavaScript URLs, and inline scripts it can't safely
-move to separate files. `style-src 'unsafe-inline'` allows prerendered and runtime Angular/Optimus
-styles. The image rules allow upload previews and generated images, and `media-src data:` supports
-the fallback that keeps the device awake.
+postbuild validator requires the nonce placeholder on the root and executable inline scripts,
+including scripts inside templates. It rejects fixed or mismatched nonces, inline event handlers,
+JavaScript URLs, and unsupported script types. It doesn't change HTML bytes or script timing.
+`style-src 'unsafe-inline'` allows prerendered and runtime Angular/Optimus styles. The image rules
+allow upload previews and generated images, and `media-src data:` supports the fallback that keeps
+the device awake. See [Angular's CSP guidance](https://angular.dev/best-practices/security#content-security-policy).
 
 Cloudflare JavaScript Detections adds an inline bot-check script after the build output leaves
-the origin. The postbuild step cannot externalize that injected script. The CSP therefore includes
-`'nonce-$request_id'`: Nginx supplies a new nonce for each response, and Cloudflare reads the CSP
+the origin. The CSP includes `'nonce-$request_id'`: Nginx supplies a new nonce for each response,
+substitutes it into the Angular HTML, and Cloudflare reads the CSP
 response header and attaches that nonce to the scripts it injects. Keep bot checks enabled and
 deliver the CSP as an HTTP header, as described in
 [Cloudflare's CSP guidance](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/javascript-detections/#if-you-have-a-content-security-policy-csp).
@@ -522,10 +546,13 @@ uses 16 OpenSSL-generated random bytes, encoded as hexadecimal. Recheck the nonc
 changing the Nginx version or build. Never replace the response nonce with a fixed value or copy
 the script hash from a console error: Cloudflare's injected script changes between requests.
 
-App scripts remain external files, so normal app releases still deploy the complete processed
-browser output. Nginx generates nonces at request time; they aren't stored in the build. HSTS takes
-effect on public HTTPS responses. Configure the public HTTP-to-HTTPS redirect and edge TLS in
-Cloudflare, and retain HTTPS between Cloudflare and the origin.
+Application bundles remain external files; only the tiny generated startup scripts stay inline.
+Normal releases deploy the complete validated browser output. Nginx generates nonces at request
+time; the build stores only the placeholder. Apply the substitution configuration once before
+deploying the first build that uses it. The same configuration also serves previous builds with
+external startup scripts, so restoring an earlier complete build doesn't require a configuration
+change. HSTS takes effect on public HTTPS responses. Configure the public HTTP-to-HTTPS redirect
+and edge TLS in Cloudflare, and retain HTTPS between Cloudflare and the origin.
 
 ### Verify and roll back
 
@@ -551,6 +578,9 @@ client shell, so you don't need an existing file group.
 
 Fetch each HTML path twice and confirm the `script-src` nonce changes between responses. HTML
 should have no ETag and should remain uncached at Cloudflare (`DYNAMIC` or `BYPASS`, not `HIT`).
+Inspect each response body too: no `__SNAP_COPY_CSP_NONCE__` should remain, and the root's
+`ngCspNonce` and every executable inline script's nonce should match that response's CSP header.
+Check compressed responses with `curl --compressed` as well as uncompressed responses.
 Repeat an HTML request with its previous `Last-Modified` value in `If-Modified-Since`; it should
 return HTTP 200 with a fresh nonce and body, rather than HTTP 304.
 
@@ -640,8 +670,10 @@ or missing `sourcesContent` entries for these bundles.
 
 Check that the homepage renders before JavaScript runs and that a direct download URL starts with
 the client shell. Use test data to check hydration, dialogs, QR sharing, previews, uploads,
-downloads, and support. Look for CSP violations in the console and check that the generated
-`inline-*.js` files are served as JavaScript.
+downloads, and support. Look for CSP or hydration errors in the console. With application JavaScript
+delayed, click a prerendered control and confirm it takes effect once after hydration. Confirm the
+full stylesheet activates, dialogs still work, and the page keeps its initial appearance. A cold
+Lighthouse run should no longer show requests for the former `inline-*.js` startup files.
 
 To roll back an app release, restore its complete processed browser output. You only need to
 reload Nginx if its configuration changes. If needed, restore the previous configuration and
