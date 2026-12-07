@@ -1,5 +1,7 @@
 # Snap Copy UI
 
+**[Live Snap Copy Demo](https://snapcopy.cc/)**
+
 Snap Copy lets you share files between devices with a download link or QR code. Choose your files
 or drop them onto the page. Once a file uploads successfully, open **Share** and scan the code
 or open the link on another device. You don't need an account. Anyone with the sharing link can
