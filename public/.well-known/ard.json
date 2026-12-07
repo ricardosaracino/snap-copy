@@ -1,0 +1,22 @@
+{
+  "entries": [
+    {
+      "identifier": "urn:air:snapcopy.cc:website",
+      "displayName": "Snap Copy",
+      "type": "text/html",
+      "url": "https://snapcopy.cc/",
+      "description": "Browser-based file sharing between devices using a download link or QR code, without an account. Anyone with the sharing link can access the files while they remain available.",
+      "capabilities": [
+        "file-upload",
+        "file-sharing",
+        "qr-code-sharing",
+        "file-download"
+      ],
+      "representativeQueries": [
+        "Send files from my computer to my phone using a QR code",
+        "Share files between devices without creating an account",
+        "Create a temporary download link for my files"
+      ]
+    }
+  ]
+}

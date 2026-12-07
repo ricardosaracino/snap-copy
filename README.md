@@ -268,7 +268,48 @@ The `assets` list in `angular.json` copies `src/favicon.ico`, `src/icon.png`, `s
 and `src/social-preview.png` to the output root, plus the contents of `public/`.
 The header uses `icon.svg`, and the browser favicon uses `favicon.ico`.
 If you change the public domain, update the HTML metadata, route canonical URL, robots sitemap
-URL, and sitemap entries together.
+URL, sitemap entries, links in `llms.txt`, and the ARD manifest's publisher domain and resource URL
+together.
+
+### Agentic Resource Discovery
+
+[public/.well-known/ard.json](public/.well-known/ard.json) describes the browser-based file-sharing
+website using the [ARD v0.91 specification](https://github.com/ards-project/ard-spec/blob/main/spec/ard.md).
+Agents and registries can discover it at
+[https://snapcopy.cc/.well-known/ard.json](https://snapcopy.cc/.well-known/ard.json) or through the
+`rel="ard"` link in the HTML head. The manifest contains one `text/html` entry pointing to the
+homepage, with file-sharing capabilities and representative search queries. It advertises the
+website only; it doesn't publish an API contract or cryptographic trust attestations.
+
+Keep the entry's identifier, `urn:air:snapcopy.cc:website`, stable for this website. Update its
+description, capabilities, and queries when the website's behavior changes, and keep 2–5
+representative queries. If the public domain changes, update both the identifier's publisher domain
+and the entry's URL. Validate the document against the `ArdManifest` definition in the
+[official JSON Schema](https://github.com/ards-project/ard-spec/blob/main/spec/schemas/ard-entry.schema.json);
+the schema's default root validates a single entry instead of a complete manifest.
+
+The existing asset configuration copies the manifest to
+`dist/snap-copy/browser/.well-known/ard.json`. Both generated HTML entrypoints retain the discovery
+link. Deploy the complete browser output and use the Nginx location below to serve the manifest as
+JSON, with HTTP 404 if the file is missing.
+
+### LLM content guide
+
+[public/llms.txt](public/llms.txt) publishes a concise Markdown guide at
+[https://snapcopy.cc/llms.txt](https://snapcopy.cc/llms.txt), following the
+[llms.txt specification](https://llmstxt.org/). It starts with `# Snap Copy` and summarizes the
+sharing workflow, file-size limit, temporary storage, and privacy considerations, with links to
+public resources. The file supplies context for AI assistants; crawling and indexing settings
+remain in `robots.txt` and page metadata.
+
+Keep the guide aligned with the README and the About and Privacy Statement dialogs when the
+service changes. Use absolute public HTTPS URLs and update them if the public domain changes.
+Check its Markdown formatting with
+`npx --no-install prettier --parser markdown --check public/llms.txt`.
+
+The existing asset configuration copies the guide to `dist/snap-copy/browser/llms.txt`. Deploy the
+complete browser output and use the Nginx location below to serve the guide as UTF-8 plain text,
+with HTTP 404 if the file is missing.
 
 ## Build and deployment
 
@@ -278,9 +319,23 @@ It moves executable inline scripts into `inline-*.js` files named by their conte
 the scripts in the same positions and execution order. JSON-LD and Angular's JSON hydration data
 stay in the HTML. Prerendering and critical CSS stay enabled too.
 
-Deploy the complete browser output, including both HTML entrypoints and the generated scripts.
+Deploy the complete browser output, including both HTML entrypoints, the generated scripts, and
+their `.js.map` files.
 Direct Angular CLI builds, `npm run watch`, and builds with npm lifecycle scripts disabled skip
 this step, so they won't work with the CSP below.
+
+### Production source maps
+
+Production builds generate source maps for the main JavaScript bundle and lazy-loaded chunks.
+The JavaScript stays minified, and each bundle's `sourceMappingURL` comment links to its map.
+The maps embed the original frontend source text, making it publicly readable after deployment
+and available to browser debugging tools and Lighthouse. CSS source maps are disabled.
+These settings are configured in [angular.json](angular.json); see
+[Angular's source-map options](https://angular.dev/reference/configs/workspace-config#source-map-configuration).
+
+Keep the JavaScript and map files from the same build together. The copy command below includes
+the maps, and the Nginx source-map location serves them as JSON. Filenames change between builds,
+so use the map URL referenced by the currently deployed bundle when investigating an audit.
 
 ### Security contact file
 
@@ -318,8 +373,10 @@ in Bash by default.
 ### Nginx reference configuration
 
 Cloudflare handles public HTTPS and connects to the Nginx HTTPS origin on port 443. The API listens
-on `127.0.0.1:3000`. This matches the origin configuration checked on December 6, 2026. The site
-file is `/etc/nginx/conf.d/snapcopy.conf`, included from the `http` block of `/etc/nginx/nginx.conf`.
+on `127.0.0.1:3000`. This example extends the origin configuration checked on December 6, 2026 with
+the `robots.txt`, `sitemap.xml`, ARD manifest, LLM guide, and JavaScript source-map locations.
+The site file is `/etc/nginx/conf.d/snapcopy.conf`, included from the `http` block of
+`/etc/nginx/nginx.conf`.
 Keep the global `mime.types` include and the origin certificate files shown below. Merge changes
 into the existing site configuration, preserving any additional default-server rejection blocks.
 
@@ -372,6 +429,39 @@ server {
     try_files $uri =404;
   }
 
+  location = /robots.txt {
+    default_type text/plain;
+    charset utf-8;
+    expires -1;
+    try_files $uri =404;
+  }
+
+  location = /sitemap.xml {
+    types { }
+    default_type application/xml;
+    expires -1;
+    try_files $uri =404;
+  }
+
+  location = /llms.txt {
+    default_type text/plain;
+    charset utf-8;
+    expires -1;
+    try_files $uri =404;
+  }
+
+  location = /.well-known/ard.json {
+    default_type application/json;
+    expires -1;
+    try_files $uri =404;
+  }
+
+  location ~ ^/[^/]+\.js\.map$ {
+    types { }
+    default_type application/json;
+    try_files $uri =404;
+  }
+
   location /api/ {
     proxy_pass http://127.0.0.1:3000/;
     proxy_http_version 1.1;
@@ -395,12 +485,17 @@ trailing slash on `proxy_pass` strips `/api/` before forwarding requests. The up
 disabled buffering, and timeouts support file transfers. API responses keep the backend's cache
 headers.
 
-`expires -1` gives both HTML files and `security.txt` `Cache-Control: no-cache` so browsers revalidate
-after deployment. Both HTML locations disable ETags and modification-date validation so a
-conditional request receives a fresh HTTP 200 response, keeping the CSP nonce and HTML together.
-Keep Cloudflare caching disabled for HTML; cache rules must not override this behavior. The exact
-security-file location returns HTTP 404 if the file is missing instead of falling back to the
-Angular client shell.
+`expires -1` gives both HTML files and the metadata files (`security.txt`, `robots.txt`, `sitemap.xml`,
+`llms.txt`, and `ard.json`) `Cache-Control: no-cache` so clients revalidate after deployment. Both HTML
+locations disable ETags and modification-date validation so a conditional request receives a fresh
+HTTP 200 response, keeping the CSP nonce and HTML together.
+Keep Cloudflare caching disabled for HTML; cache rules must not override this behavior or the
+metadata files' revalidation policy. The exact locations for these metadata files return HTTP 404
+if the corresponding file is missing instead of falling back to the Angular client shell.
+
+The JavaScript source-map location serves root-level `.js.map` files as `application/json` and
+returns HTTP 404 when a map is missing. See the
+[Nginx types reference](https://nginx.org/en/docs/http/ngx_http_core_module.html#types).
 
 Keep security headers at server level. Under Nginx's default inheritance rules, a location with its
 own `add_header` directives won't inherit the server's headers. Using `always` includes the headers
@@ -474,6 +569,74 @@ Expect HTTP 200, `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-c
 six security headers. The body should match `public/.well-known/security.txt`, with
 `Contact: mailto:support@snapcopy.cc`, English as the preferred language, the public HTTPS URL as
 `Canonical`, and an `Expires` timestamp in the future.
+
+Check the crawler metadata files:
+
+```bash
+curl --fail --silent --show-error --max-time 30 --include https://snapcopy.cc/robots.txt
+
+curl --fail --silent --show-error --max-time 30 --include https://snapcopy.cc/sitemap.xml
+```
+
+Both should return HTTP 200, `Cache-Control: no-cache`, and the same six security headers.
+`/robots.txt` should have `Content-Type: text/plain; charset=utf-8`, and `/sitemap.xml` should have
+`Content-Type: application/xml`. Their bodies should match `public/robots.txt` and
+`public/sitemap.xml`, including the sitemap URL in the robots file and the homepage in the sitemap.
+
+In a local or staging Nginx deployment, check each URL with its file absent from the document root.
+Repeat the requests without `--fail` to inspect the error responses: each should return HTTP 404
+without the Angular client shell. Restore both files and confirm that the URLs return their
+respective plain-text and XML contents again.
+
+Check the LLM content guide:
+
+```bash
+curl --fail --silent --show-error --max-time 30 --include https://snapcopy.cc/llms.txt
+```
+
+Expect HTTP 200, `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-cache`, and the same
+six security headers. The body should match `public/llms.txt` and start with the Markdown heading
+`# Snap Copy`. Rerun the [Lighthouse llms.txt audit](https://developer.chrome.com/docs/lighthouse/agentic-browsing/llms-txt)
+against the deployed site. In a local or staging Nginx deployment, also test with the guide absent
+from the document root: `/llms.txt` must return HTTP 404 without the Angular client shell. Restore
+the file and confirm that the same URL returns the Markdown guide again.
+
+Check the ARD manifest and HTML discovery link:
+
+```bash
+curl --fail --silent --show-error --max-time 30 --include https://snapcopy.cc/.well-known/ard.json
+
+curl --fail --silent --show-error --max-time 30 https://snapcopy.cc/
+```
+
+The manifest should return HTTP 200, `Content-Type: application/json`, `Cache-Control: no-cache`,
+and the same six security headers. Its JSON body should match `public/.well-known/ard.json`, with
+one entry pointing to `https://snapcopy.cc/`. Confirm that the homepage's HTML head contains a
+`link` with `rel="ard"`, `type="application/json"`, and `href="/.well-known/ard.json"`. Check the link
+in `index.csr.html` too. Repeat the manifest request with its ETag in `If-None-Match`; an unchanged
+file may return HTTP 304, while a changed manifest must return HTTP 200 with the new content.
+
+In a local or staging Nginx deployment, also test with the manifest absent from the document root:
+`/.well-known/ard.json` must return HTTP 404, with no Angular client shell. Restore the file and
+confirm that the same URL returns JSON again.
+
+Check the JavaScript source maps using the same local build that was deployed:
+
+```bash
+for map_path in dist/snap-copy/browser/*.js.map; do
+  curl --fail --silent --show-error --max-time 30 --dump-header - --output /dev/null \
+    "https://snapcopy.cc/${map_path##*/}"
+done
+
+curl --silent --show-error --max-time 30 --dump-header - --output /dev/null \
+  https://snapcopy.cc/nonexistent-source-map.js.map
+```
+
+Each generated map should return HTTP 200, `Content-Type: application/json`, and the same six
+security headers. The nonexistent map should return HTTP 404 without the Angular client shell.
+In Chrome DevTools, confirm that the main bundle and lazy-loaded chunks load their maps and show
+the original source text. Run a fresh Lighthouse audit and check that it reports no missing maps
+or missing `sourcesContent` entries for these bundles.
 
 Check that the homepage renders before JavaScript runs and that a direct download URL starts with
 the client shell. Use test data to check hydration, dialogs, QR sharing, previews, uploads,

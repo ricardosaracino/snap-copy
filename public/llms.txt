@@ -1,0 +1,34 @@
+# Snap Copy
+
+> Snap Copy shares files between devices using a download link or QR code. No account is required.
+
+Choose or drop files on the homepage to start uploading. Each file can be up to 100 MB
+(100,000,000 bytes). After at least one file uploads successfully, open Share to get the group's
+download link and QR code. Open the link or scan the code on another device to access the files.
+
+Recipients can preview supported images and download files individually or in a batch, with retry
+controls for failed transfers.
+
+Files and previews are stored temporarily and scheduled for cleanup after approximately one hour.
+Cleanup timing can vary, and files may disappear earlier. Keep your own copy of anything you need.
+You can remove uploaded files from your current upload session. Closing the page or browser does
+not delete files from the server.
+
+Anyone with the sharing link or QR code can view the file listing and previews and download the
+files while they are available. Files are processed on the server and are not end-to-end encrypted.
+Share links and QR codes only with intended recipients.
+
+The homepage header opens the About, Privacy Statement, and Support dialogs. Use Support to send
+a message, or email support@snapcopy.cc for privacy questions or security reports.
+
+## Website
+
+- [Snap Copy](https://snapcopy.cc/): Upload and share files, and open the About, Privacy Statement,
+  and Support dialogs.
+
+## Reference
+
+- [Security contact](https://snapcopy.cc/.well-known/security.txt): Vulnerability-reporting contact
+  details and preferred language.
+- [Robots.txt](https://snapcopy.cc/robots.txt): Crawling directives and the sitemap location.
+- [Sitemap](https://snapcopy.cc/sitemap.xml): Public indexable pages, currently the homepage.

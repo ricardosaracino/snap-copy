@@ -64,7 +64,14 @@
                   "maximumError": "8kB"
                 }
               ],
-              "outputHashing": "all"
+              "outputHashing": "all",
+              "sourceMap": {
+                "scripts": true,
+                "styles": false,
+                "hidden": false,
+                "vendor": false,
+                "sourcesContent": true
+              }
             },
             "development": {
               "optimization": false,
