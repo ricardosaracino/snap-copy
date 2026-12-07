@@ -385,8 +385,8 @@ in Bash by default.
 
 Cloudflare handles public HTTPS and connects to the Nginx HTTPS origin on port 443. The API listens
 on `127.0.0.1:3000`. This example extends the origin configuration checked on December 6, 2026 with
-the `robots.txt`, `sitemap.xml`, ARD manifest, LLM guide, JavaScript source-map locations, and
-static asset cache rules.
+the `robots.txt`, `sitemap.xml`, ARD manifest, LLM guide, JavaScript source-map locations,
+static asset cache rules, and origin compression settings.
 The site file is `/etc/nginx/conf.d/snapcopy.conf`, included from the `http` block of
 `/etc/nginx/nginx.conf`.
 Keep the global `mime.types` include and the origin certificate files shown below. Merge changes
@@ -401,6 +401,12 @@ server {
   index index.html;
 
   client_max_body_size 100M;
+
+  gzip_comp_level 6;
+  gzip_min_length 1024;
+  gzip_proxied any;
+  gzip_vary on;
+  gzip_types application/javascript text/javascript text/css;
 
   access_log /var/log/nginx/snapcopy-access.log;
   error_log /var/log/nginx/snapcopy-error.log;
@@ -421,6 +427,7 @@ server {
   }
 
   location = /index.html {
+    gzip on;
     expires -1;
     etag off;
     if_modified_since off;
@@ -431,6 +438,7 @@ server {
   }
 
   location = /index.csr.html {
+    gzip on;
     expires -1;
     etag off;
     if_modified_since off;
@@ -475,6 +483,7 @@ server {
   }
 
   location ~ "^/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|css)$" {
+    gzip on;
     expires 1y;
     try_files $uri =404;
   }
@@ -538,6 +547,23 @@ returns HTTP 404 when a map is missing. See the
 Keep security headers at server level. Under Nginx's default inheritance rules, a location with its
 own `add_header` directives won't inherit the server's headers. Using `always` includes the headers
 on error responses too. See the [Nginx headers reference](https://nginx.org/en/docs/http/ngx_http_headers_module.html).
+
+### Origin compression
+
+Gzip is enabled only for the two HTML entrypoints and hashed JavaScript/CSS assets. Nginx always
+includes `text/html` among its gzip types; the explicit types cover JavaScript and CSS. Level 6
+balances compression and CPU work, and responses smaller than 1 KiB are skipped. `gzip_proxied any`
+permits compression when a proxy supplies a `Via` header, while `gzip_vary on` adds
+`Vary: Accept-Encoding`. See the [Nginx gzip reference](https://nginx.org/en/docs/http/ngx_http_gzip_module.html).
+
+HTML nonce substitution runs before response compression. Keep `gzip_static off` on both HTML
+locations so precompressed files cannot bypass substitution. API, media, and metadata locations
+keep their existing behavior.
+
+This reduces transfer from Nginx to Cloudflare for fresh HTML and static asset cache misses.
+Cloudflare still chooses the browser-facing encoding separately. Apply the configuration once
+using the validation and reload steps below; no application rebuild or per-release configuration
+update is required. The JavaScript bundle size and HTML-to-JavaScript dependency remain unchanged.
 
 ### Static asset caching
 
@@ -619,6 +645,14 @@ The first four paths should return HTTP 200 with HTML and `Cache-Control: no-cac
 should return HTTP 200 as `image/png` with `Cache-Control: no-cache`, and the API check should return
 HTTP 404. Check that all six security headers are present, including on the API error. The sample
 download URL checks the client shell, so you don't need an existing file group.
+
+Check the origin directly with both `Accept-Encoding: gzip` and `Accept-Encoding: identity`.
+HTML and hashed JavaScript/CSS responses over 1 KiB should return `Content-Encoding: gzip` for the
+gzip request and no content encoding for identity; both should include `Vary: Accept-Encoding`.
+Decompress the responses before comparing them: asset bytes must match, and HTML should differ
+only in its per-response nonce. Confirm the nonce matches the CSP header in each response and that
+the existing cache and security headers remain present. A Cloudflare cache hit does not test
+origin compression; public responses may use gzip, Brotli, or Zstandard.
 
 Check the cache rules using the same browser build that is currently deployed:
 
