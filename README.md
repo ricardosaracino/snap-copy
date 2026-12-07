@@ -361,7 +361,7 @@ changes. The Nginx example below serves the file as UTF-8 plain text over the si
 ### Copy the build
 
 The site deploys to `/var/www/snapcopy/ui` on `ssh.snapcopy.cc`. Run this from a Bash shell at the
-repository root after applying the one-time Nginx nonce configuration below. Later releases only
+repository root after applying the one-time Nginx configuration below. Later releases only
 need the static-file copy; they don't need an Nginx edit or reload. Run each command separately and
 continue only if it succeeds:
 
@@ -385,7 +385,8 @@ in Bash by default.
 
 Cloudflare handles public HTTPS and connects to the Nginx HTTPS origin on port 443. The API listens
 on `127.0.0.1:3000`. This example extends the origin configuration checked on December 6, 2026 with
-the `robots.txt`, `sitemap.xml`, ARD manifest, LLM guide, and JavaScript source-map locations.
+the `robots.txt`, `sitemap.xml`, ARD manifest, LLM guide, JavaScript source-map locations, and
+static asset cache rules.
 The site file is `/etc/nginx/conf.d/snapcopy.conf`, included from the `http` block of
 `/etc/nginx/nginx.conf`.
 Keep the global `mime.types` include and the origin certificate files shown below. Merge changes
@@ -473,6 +474,21 @@ server {
     try_files $uri =404;
   }
 
+  location ~ "^/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|css)$" {
+    expires 1y;
+    try_files $uri =404;
+  }
+
+  location ~ "^/media/[^/]+-[A-Za-z0-9_-]{8}\.(?:woff2?|ttf|otf|eot|svg|png|jpe?g|gif|webp|avif)$" {
+    expires 1y;
+    try_files $uri =404;
+  }
+
+  location ~ ^/(?:favicon\.ico|icon\.(?:png|svg)|social-preview\.png)$ {
+    expires -1;
+    try_files $uri =404;
+  }
+
   location ~ ^/[^/]+\.js\.map$ {
     types { }
     default_type application/json;
@@ -523,6 +539,34 @@ Keep security headers at server level. Under Nginx's default inheritance rules, 
 own `add_header` directives won't inherit the server's headers. Using `always` includes the headers
 on error responses too. See the [Nginx headers reference](https://nginx.org/en/docs/http/ngx_http_headers_module.html).
 
+### Static asset caching
+
+Production builds already use `outputHashing: "all"`. The cache rules match the generated
+eight-character hashes, including mixed-case chunk names, in root-level JavaScript/CSS and
+font/image filenames under `/media/`. `expires 1y` sends `Cache-Control: max-age=31536000` and an
+`Expires` date one year ahead. Browsers can reuse these assets on repeat visits; content changes
+produce new filenames. Never overwrite a hashed asset with different content at the same URL.
+Missing matched assets return HTTP 404 without a long cache lifetime or the Angular client shell.
+
+The fixed filenames `favicon.ico`, `icon.png`, `icon.svg`, and `social-preview.png` use
+`expires -1`, which sends `Cache-Control: no-cache`. Browsers can store them but must revalidate
+before reuse, allowing updates at the same URL; an unchanged image can return HTTP 304. HTML keeps
+its separate fresh-response policy so CSP nonces match. Source-map handling and backend API cache
+headers remain unchanged. Using `expires` in these locations preserves all six server-level
+security headers on Nginx 1.20.1.
+
+Keep Cloudflare's Browser Cache TTL set to **Respect Existing Headers** and retain the HTML and
+API cache exclusions. A broad cache rule must not override the revalidation policies. Existing
+Cloudflare copies may still carry their old cache headers after an Nginx reload; purge the affected
+static asset URLs once, then check those exact public URLs again. Purging Cloudflare does not clear
+copies already in visitors' browsers. See [Cloudflare's cache TTL guidance](https://developers.cloudflare.com/cache/how-to/edge-browser-cache-ttl/)
+and [purging by URL](https://developers.cloudflare.com/cache/how-to/purge-cache/purge-by-single-file/).
+
+These are server configuration changes; applying them does not require rebuilding or recopying
+the Angular application. The [Lighthouse cache-lifetime insight](https://developer.chrome.com/docs/performance/insights/cache)
+expects at least 30 days for cacheable subresources. This policy gives hashed assets a year while
+keeping fixed-name resources current. Third-party resources retain their provider's cache policy.
+
 ### CSP compatibility
 
 The CSP allows same-origin JavaScript and the Cloudflare analytics origins listed above. The
@@ -572,9 +616,36 @@ done
 ```
 
 The first four paths should return HTTP 200 with HTML and `Cache-Control: no-cache`. The preview
-should return HTTP 200 as `image/png`, and the API check should return HTTP 404. Check that all six
-security headers are present, including on the API error. The sample download URL checks the
-client shell, so you don't need an existing file group.
+should return HTTP 200 as `image/png` with `Cache-Control: no-cache`, and the API check should return
+HTTP 404. Check that all six security headers are present, including on the API error. The sample
+download URL checks the client shell, so you don't need an existing file group.
+
+Check the cache rules using the same browser build that is currently deployed:
+
+```bash
+for asset in dist/snap-copy/browser/*.js dist/snap-copy/browser/*.css dist/snap-copy/browser/media/*; do
+  asset_path=${asset#dist/snap-copy/browser/}
+  curl --fail --silent --show-error --max-time 30 --dump-header - --output /dev/null \
+    "https://snapcopy.cc/$asset_path"
+done
+
+for path in /favicon.ico /icon.png /icon.svg /social-preview.png /missing-00000000.js /media/missing-00000000.woff2; do
+  curl --silent --show-error --max-time 30 --dump-header - --output /dev/null "https://snapcopy.cc$path"
+done
+```
+
+Each generated JavaScript, CSS, and media asset should return HTTP 200 with its correct MIME type,
+`Cache-Control: max-age=31536000`, and all six security headers. The four fixed-name images should
+return HTTP 200 with `Cache-Control: no-cache`. The two missing assets should return HTTP 404 with
+the security headers, without a long cache lifetime or the Angular client shell. Check a mixed-case
+chunk name as well as the main bundle. Repeat an image request with its ETag in `If-None-Match`;
+an unchanged image may return HTTP 304 and must keep its revalidation policy.
+
+Compare origin responses with the public responses before and after purging the affected URLs in
+Cloudflare. A fresh query-string URL can help diagnose a stale edge copy, but verify the canonical
+URL before declaring the rollout complete. With browser caching enabled in DevTools, visit the
+homepage twice and confirm that hashed assets come from memory or disk cache on the second visit.
+Rerun Lighthouse after the purge and confirm first-party hashed assets no longer appear under **Use efficient cache lifetimes**; inspect any remaining provider-controlled resources separately.
 
 Fetch each HTML path twice and confirm the `script-src` nonce changes between responses. HTML
 should have no ETag and should remain uncached at Cloudflare (`DYNAMIC` or `BYPASS`, not `HIT`).
@@ -677,4 +748,7 @@ Lighthouse run should no longer show requests for the former `inline-*.js` start
 
 To roll back an app release, restore its complete processed browser output. You only need to
 reload Nginx if its configuration changes. If needed, restore the previous configuration and
-check that it's valid before reloading.
+check that it's valid before reloading. For a cache-policy rollback, restore the saved Nginx site
+configuration, run `nginx -t`, and reload only if it passes. Purge affected Cloudflare URLs again
+and verify their public headers. A rollback cannot shorten cache lifetimes already stored in
+visitors' browsers; changed asset content must continue to use new hashed filenames.
