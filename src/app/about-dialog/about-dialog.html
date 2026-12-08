@@ -5,7 +5,7 @@
   [dismissableMask]="true"
   [draggable]="false"
   [modal]="true"
-  [pt]="{ footer: { class: 'pt-4' } }"
+  [pt]="{ footer: { class: 'flex-wrap items-center justify-between gap-3 pt-4' } }"
   [resizable]="false"
   appendTo="body"
   closeAriaLabel="Close About"
@@ -69,6 +69,7 @@
   </div>
 
   <ng-template #footer>
-    <p-button (onClick)="visible.set(false)" [autofocus]="true" label="Close"/>
+    <small class="text-sm text-muted-color">© {{ year() }} Ricardo Saracino</small>
+    <p-button (onClick)="visible.set(false)" [autofocus]="true" class="ms-auto" label="Close"/>
   </ng-template>
 </p-dialog>

@@ -786,3 +786,12 @@ check that it's valid before reloading. For a cache-policy rollback, restore the
 configuration, run `nginx -t`, and reload only if it passes. Purge affected Cloudflare URLs again
 and verify their public headers. A rollback cannot shorten cache lifetimes already stored in
 visitors' browsers; changed asset content must continue to use new hashed filenames.
+
+## License
+
+Snap Copy is licensed under the [MIT License](LICENSE).
+
+Copyright (c) 2026 Ricardo Saracino.
+
+Third-party dependencies retain their own licenses and copyright notices. The application license
+does not change the ownership or licensing of files uploaded through Snap Copy.

@@ -11,12 +11,13 @@ describe('AboutDialog', () => {
       providers: appConfig.providers,
     }).compileComponents();
     fixture = TestBed.createComponent(AboutDialog);
+    fixture.componentRef.setInput('year', 2031);
     await fixture.whenStable();
   });
 
   afterEach(() => fixture.destroy());
 
-  it('opens a labeled About modal with sharing details and the grouped technology stack', async () => {
+  it('opens a labeled About modal with sharing details, technologies, and copyright', async () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     fixture.componentRef.setInput('visible', true);
     await fixture.whenStable();
@@ -27,6 +28,7 @@ describe('AboutDialog', () => {
     );
     expect(dialog.textContent).toContain('Share files between devices using a link or QR code.');
     expect(dialog.textContent).toContain('No account required.');
+    expect(dialog.querySelector('small')?.textContent?.trim()).toBe('© 2031 Ricardo Saracino');
     expect(
       Array.from(dialog.querySelectorAll('h2'), (heading) => heading.textContent?.trim()),
     ).toEqual([

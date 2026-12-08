@@ -32,7 +32,7 @@ import { SupportDialog } from './support-dialog/support-dialog';
   templateUrl: './app.html',
 })
 export class App {
-
+  protected readonly year = new Date().getFullYear();
   protected readonly aboutVisible = signal(false);
   protected readonly privacyVisible = signal(false);
   protected readonly supportVisible = signal(false);

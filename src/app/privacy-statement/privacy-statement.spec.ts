@@ -12,6 +12,7 @@ describe('PrivacyStatement', () => {
       providers: appConfig.providers,
     }).compileComponents();
     fixture = TestBed.createComponent(PrivacyStatement);
+    fixture.componentRef.setInput('year', 2031);
     fixture.componentRef.setInput('visible', true);
     await fixture.whenStable();
     element = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]')!;
@@ -19,8 +20,9 @@ describe('PrivacyStatement', () => {
 
   afterEach(() => fixture.destroy());
 
-  it('provides dated, labeled sections for the privacy statement', () => {
+  it('provides dated, labeled sections and copyright for the privacy statement', () => {
     expect(element.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-04');
+    expect(element.querySelector('small')?.textContent?.trim()).toBe('© 2031 Ricardo Saracino');
     expect(
       Array.from(element.querySelectorAll('section'), (section) =>
         section.querySelector(`#${section.getAttribute('aria-labelledby')}`)?.textContent?.trim(),
