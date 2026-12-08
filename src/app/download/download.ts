@@ -1,15 +1,16 @@
-import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { ConfirmationService } from '@openng/optimus-ui/api';
+import { ConfirmationService, MessageService } from '@openng/optimus-ui/api';
 import { Badge } from '@openng/optimus-ui/badge';
 import { Button } from '@openng/optimus-ui/button';
 import { Card } from '@openng/optimus-ui/card';
 import { DataView } from '@openng/optimus-ui/dataview';
+import { Message } from '@openng/optimus-ui/message';
 import { ProgressBar } from '@openng/optimus-ui/progressbar';
+import { Toast } from '@openng/optimus-ui/toast';
 import NoSleepApp from 'no-sleep-app';
 import { DownloadConfirmationDialog } from './download-confirmation-dialog/download-confirmation-dialog';
 import { downloadSignal } from './download-signal';
-import { DownloadSummaryDialog } from './download-summary-dialog/download-summary-dialog';
 
 const FILE_SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB'];
 
@@ -17,31 +18,26 @@ const FILE_SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB'];
   host: {
     class: 'block',
   },
-  imports: [
-    Badge,
-    Button,
-    Card,
-    DataView,
-    DownloadConfirmationDialog,
-    DownloadSummaryDialog,
-    ProgressBar,
-  ],
-  providers: [ConfirmationService],
+  imports: [Badge, Button, Card, DataView, DownloadConfirmationDialog, Message, ProgressBar, Toast],
+  providers: [ConfirmationService, MessageService],
   selector: 'app-download',
   styleUrl: './download.scss',
   templateUrl: './download.html',
 })
 export class Download {
-
   protected readonly uuid = inject(ActivatedRoute).snapshot.paramMap.get('uuid')!;
 
   protected readonly downloads = downloadSignal(this.uuid);
 
+  protected readonly downloadedCount = computed(
+    () => this.downloads.files().filter((file) => file.downloaded).length,
+  );
+
   protected readonly hasDownloadedAll = signal(false);
 
-  protected downloadDialogVisible = signal(false);
-
   private readonly confirmation = inject(ConfirmationService);
+
+  private readonly messages = inject(MessageService);
 
   private readonly destroyRef = inject(DestroyRef);
 
@@ -50,20 +46,22 @@ export class Download {
   private noSleep: NoSleepApp | undefined;
 
   constructor() {
-
     this.destroyRef.onDestroy(() => this.stopNoSleep());
 
     effect(() => {
       if (this.bulkActive() && !this.downloads.queuing()) {
         this.bulkActive.set(false);
         this.stopNoSleep();
-        this.downloadDialogVisible.set(true);
+        this.messages.add({
+          severity: this.downloads.failedCount() === 0 ? 'success' : 'error',
+          summary: 'Downloads finished',
+          detail: `${this.downloads.savedCount()} downloaded · ${this.downloads.failedCount()} failed`,
+        });
       }
     });
   }
 
   protected onDownloadAll(): void {
-
     if (
       this.downloads.loading() ||
       this.downloads.queuing() ||
@@ -89,7 +87,6 @@ export class Download {
   }
 
   protected startDownloadBatch(retryFailed = false): void {
-
     if (
       this.destroyRef.destroyed ||
       this.downloads.loading() ||
@@ -99,7 +96,6 @@ export class Download {
       return;
     }
 
-    this.downloadDialogVisible.set(false);
     this.bulkActive.set(true);
 
     this.stopNoSleep();

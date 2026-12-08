@@ -53,7 +53,7 @@
         [pt]="{ root: { 'aria-haspopup': 'dialog' }, icon: { 'aria-hidden': 'true' } }"
         class="ms-auto"
         icon="pi pi-download"
-        label="Share {{ upload.results().length }} Files"
+        label="Share"
         type="button"
       />
 
@@ -69,6 +69,21 @@
     </ng-template>
 
     <ng-template #content let-files let-messages="messages" let-uploadedFiles="uploadedFiles">
+      @if (fileCount() > 0) {
+        <p-message
+          [closable]="false"
+          [severity]="upload.failures().length > 0 ? 'error' : 'success'"
+          aria-atomic="true"
+          aria-live="polite"
+          class="w-full"
+          role="status"
+        >
+          {{ upload.results().length }} of {{ fileCount() }}
+          {{ fileCount() === 1 ? 'file' : 'files' }} uploaded ·
+          {{ upload.failures().length }} failed
+        </p-message>
+      }
+
       @for (message of messages; track message) {
         <p-message [severity]="message.severity">{{ message.text }}</p-message>
       }
@@ -87,6 +102,7 @@
 
     <ng-template #file let-file let-index="index">
       @let completed = completedFiles().has(file);
+      @let failed = failedFiles().has(file);
       <div class="p-fileupload-file flex-col flex-nowrap items-stretch sm:flex-row sm:items-center">
         <div class="flex min-w-0 flex-1 items-center gap-4">
           <div
@@ -112,8 +128,10 @@
         <div class="flex shrink-0 items-center gap-4 self-end sm:self-auto">
           <div class="flex w-28 justify-end">
             <p-badge
-              [severity]="completed ? 'success' : 'warn'"
-              [value]="completed ? uploader.completedLabel() : uploader.pendingLabel"
+              [severity]="failed ? 'danger' : completed ? 'success' : 'warn'"
+              [value]="
+                failed ? 'Failed' : completed ? uploader.completedLabel() : uploader.pendingLabel
+              "
             />
           </div>
           <p-button

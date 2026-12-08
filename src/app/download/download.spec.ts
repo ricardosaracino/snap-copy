@@ -2,6 +2,7 @@ import { HttpEventType } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { MessageService } from '@openng/optimus-ui/api';
 import NoSleepApp from 'no-sleep-app';
 import { FileListItem } from '../api/api.models';
 import { appConfig } from '../app.config';
@@ -33,6 +34,7 @@ describe('Download', () => {
   let fixture: ComponentFixture<Download>;
   let element: HTMLElement;
   let http: HttpTestingController;
+  let messages: MessageService;
   const createObjectUrl = vi.fn<() => string>();
   const revokeObjectUrl = vi.fn<(url: string) => void>();
   let savedNames: string[];
@@ -68,6 +70,8 @@ describe('Download', () => {
     }).compileComponents();
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(Download);
+    messages = fixture.debugElement.injector.get(MessageService);
+    vi.spyOn(messages, 'add');
     element = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
   });
@@ -143,13 +147,30 @@ describe('Download', () => {
     return document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
   }
 
-  function dismissCompletion(): void {
-    const done = Array.from(completionDialog()!.querySelectorAll('button')).find(
-      (button) => button.textContent?.trim() === 'Done',
-    );
-    expect(done).toBeDefined();
-    done!.click();
-    fixture.detectChanges();
+  function expectCompletionToast(saved: number, failed: number): void {
+    const severity = failed === 0 ? 'success' : 'error';
+    const detail = `${saved} downloaded · ${failed} failed`;
+    expect(messages.add).toHaveBeenLastCalledWith({
+      severity,
+      summary: 'Downloads finished',
+      detail,
+    });
+    const toast = Array.from(element.querySelectorAll('.p-toast-message[role="alert"]')).at(-1);
+    expect(toast?.classList.contains(`p-toast-message-${severity}`)).toBe(true);
+    expect(toast?.textContent).toContain(detail);
+    expect(completionDialog()).toBeNull();
+  }
+
+  function statusMessage(): HTMLElement | null {
+    return element.querySelector('p-message[role="status"]');
+  }
+
+  function expectStatus(text: string, severity?: 'success' | 'error'): void {
+    const status = statusMessage();
+    expect(status?.textContent?.replace(/\s+/g, ' ').trim()).toBe(text);
+    if (severity) {
+      expect(status?.classList.contains(`p-message-${severity}`)).toBe(true);
+    }
   }
 
   function sleepInstance(index = 0): NoSleepApp {
@@ -164,6 +185,7 @@ describe('Download', () => {
     expect(dataView).not.toBeNull();
     expect(emptyMessage?.querySelector('[role="status"]')?.textContent).toContain('Loading files');
     expect(element.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(statusMessage()).toBeNull();
     expect(element.querySelector('[role="alert"]')).toBeNull();
     expect(element.textContent).not.toContain('No files to download');
     expect(element.querySelector('section')?.getAttribute('aria-label')).toBe('Downloads');
@@ -180,7 +202,20 @@ describe('Download', () => {
     expect(element.querySelector('p-card')).toBe(card);
     expect(element.querySelector('p-card p-dataview')).toBe(dataView);
     expect(element.querySelector('.p-dataview-empty-message')).toBeNull();
-    expect(element.querySelector('[role="status"]')).toBeNull();
+    expectStatus('0 of 2 files downloaded · 0 failed');
+    const status = statusMessage()!;
+    expect(status.classList.contains('p-message-success')).toBe(true);
+    expect(status.getAttribute('aria-live')).toBe('polite');
+    expect(status.getAttribute('aria-atomic')).toBe('true');
+    expect(status.querySelector('button')).toBeNull();
+    expect(downloadAllButton().textContent?.trim()).toBe('Download');
+    expect(
+      downloadAllButton().compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+    expect(
+      status.compareDocumentPosition(element.querySelector('ul')!) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
     const rows = element.querySelectorAll('li');
     expect(rows).toHaveLength(2);
     expect(rows[0].textContent).toContain(photo.filename);
@@ -230,6 +265,7 @@ describe('Download', () => {
       'No files to download. They may have expired or been removed. Ask the sender to upload them again and share a new link.',
     );
     expect(element.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(statusMessage()).toBeNull();
     expect(element.textContent).not.toContain('Loading files');
     expect(element.querySelector('[role="progressbar"]')).toBeNull();
     expect(element.querySelector('[role="alert"]')).toBeNull();
@@ -269,7 +305,7 @@ describe('Download', () => {
     expect(element.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it('downloads the clicked file and disables download buttons until it finishes', async () => {
+  it('tracks completion across separate downloads and resets only the file being downloaded again', async () => {
     await showFiles();
     downloadButton(report.filename).click();
     const request = http.expectOne(`${listUrl}/${report.encFilename}`);
@@ -294,7 +330,24 @@ describe('Download', () => {
     expectDownloading(photo.filename, false);
     expect(NoSleepApp).not.toHaveBeenCalled();
     expect(completionDialog()).toBeNull();
+    expect(messages.add).not.toHaveBeenCalled();
+    expectStatus('1 of 2 files downloaded · 0 failed');
     http.expectNone(listUrl);
+
+    downloadButton(photo.filename).click();
+    await fixture.whenStable();
+    expectStatus('1 of 2 files downloaded · 0 failed');
+    http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['photo']));
+    await fixture.whenStable();
+    expectStatus('2 of 2 files downloaded · 0 failed');
+
+    downloadButton(report.filename).click();
+    await fixture.whenStable();
+    expectStatus('1 of 2 files downloaded · 0 failed');
+    http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report again']));
+    await fixture.whenStable();
+    expectStatus('2 of 2 files downloaded · 0 failed');
+    expect(messages.add).not.toHaveBeenCalled();
   });
 
   it('downloads top to bottom with weighted progress while preserving the displayed order', async () => {
@@ -343,6 +396,7 @@ describe('Download', () => {
     fixture.detectChanges();
     expect(rowNames()).toEqual([photo.filename, report.filename]);
     expect(progressBar().getAttribute('aria-valuenow')).toBe('25');
+    expectStatus('1 of 2 files downloaded · 0 failed');
     expect(downloadButton(photo.filename).disabled).toBe(true);
     expectBadge(report.filename, 'Pending', 'warn');
     expectBadge(photo.filename, 'Completed', 'success');
@@ -371,6 +425,8 @@ describe('Download', () => {
     expectDownloading(report.filename, true);
     expect(completionDialog()).toBeNull();
     expect(sleepInstance().disable).not.toHaveBeenCalled();
+    expect(messages.add).not.toHaveBeenCalled();
+    expectStatus('1 of 2 files downloaded · 0 failed');
     reportRequest.flush(new Blob(['report']));
     fixture.detectChanges();
 
@@ -383,10 +439,11 @@ describe('Download', () => {
     expectDownloading(photo.filename, false);
     expectDownloading(report.filename, false);
 
-    expect(completionDialog()?.textContent).toContain('2 saved · 0 failed');
+    expectCompletionToast(2, 0);
+    expectStatus('2 of 2 files downloaded · 0 failed');
+    expect(messages.add).toHaveBeenCalledOnce();
     expect(sleepInstance().enable).toHaveBeenCalledOnce();
     expect(sleepInstance().disable).toHaveBeenCalled();
-    dismissCompletion();
     downloadButton(photo.filename).click();
     fixture.detectChanges();
     expect(progressBar().getAttribute('aria-valuenow')).toBe('0');
@@ -462,6 +519,8 @@ describe('Download', () => {
     fixture.detectChanges();
 
     expect(retryButton()?.textContent?.trim()).toBe('Retry 1 Files');
+    expect(retryButton()?.hasAttribute('aria-haspopup')).toBe(false);
+    expectStatus('0 of 3 files downloaded · 1 failed', 'error');
     expect(retryButton()?.disabled).toBe(true);
     expect(retryButton()!.compareDocumentPosition(all) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(
       0,
@@ -477,13 +536,14 @@ describe('Download', () => {
 
     expect(retryButton()?.textContent?.trim()).toBe('Retry 2 Files');
     expect(retryButton()?.disabled).toBe(false);
-    expect(completionDialog()?.textContent).toContain('1 saved · 2 failed');
+    expectCompletionToast(1, 2);
+    expectStatus('1 of 3 files downloaded · 2 failed', 'error');
+    expect(messages.add).toHaveBeenCalledOnce();
     expectBadge(report.filename, 'Completed', 'success');
     expectBadge(photo.filename, 'Failed', 'danger');
     expectBadge(notes.filename, 'Failed', 'danger');
     expect(element.querySelectorAll('li')[0].textContent).toContain(notes.filename);
     expect(element.querySelectorAll('li')[1].textContent).toContain(photo.filename);
-    dismissCompletion();
     retryButton()!.click();
     fixture.detectChanges();
     expect(retryButton()).toBeNull();
@@ -495,18 +555,22 @@ describe('Download', () => {
     expectDownloading(report.filename, false);
     expectDownloading(photo.filename, false);
     expectDownloading(notes.filename, true);
+    expectStatus('1 of 3 files downloaded · 0 failed', 'success');
     http.expectOne(`${listUrl}/${notes.encFilename}`).flush(new Blob(['notes']));
     vi.advanceTimersByTime(250);
     fixture.detectChanges();
     expectDownloading(notes.filename, false);
     expectDownloading(photo.filename, true);
+    expectStatus('2 of 3 files downloaded · 0 failed');
     http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['photo']));
     fixture.detectChanges();
 
     expect(retryButton()).toBeNull();
     expect(all.disabled).toBe(false);
     expect(savedNames).toEqual([report.filename, notes.filename, photo.filename]);
-    expect(completionDialog()?.textContent).toContain('2 saved · 0 failed');
+    expectCompletionToast(2, 0);
+    expectStatus('3 of 3 files downloaded · 0 failed', 'success');
+    expect(messages.add).toHaveBeenCalledTimes(2);
     expectBadge(report.filename, 'Completed', 'success');
     expectBadge(photo.filename, 'Completed', 'success');
     expectBadge(notes.filename, 'Completed', 'success');
@@ -533,11 +597,8 @@ describe('Download', () => {
       }
       await fixture.whenStable();
 
-      expect(completionDialog()?.textContent).toContain(
-        outcome === 'success' ? '1 saved · 0 failed' : '0 saved · 1 failed',
-      );
-      dismissCompletion();
-      await fixture.whenStable();
+      expectCompletionToast(outcome === 'success' ? 1 : 0, outcome === 'success' ? 0 : 1);
+      expect(messages.add).toHaveBeenCalledOnce();
       all.click();
       await fixture.whenStable();
       expect(confirmationDialog().textContent).toContain('Download all files again?');
@@ -549,15 +610,14 @@ describe('Download', () => {
       accept.click();
       const repeat = http.expectOne(`${listUrl}/${report.encFilename}`);
       http.expectNone(() => true);
+      await fixture.whenStable();
+      expectStatus('0 of 1 file downloaded · 0 failed');
       repeat.flush(new Blob(['report again']));
       await fixture.whenStable();
 
-      expect(completionDialog()?.textContent).toContain('1 saved · 0 failed');
-      await vi.waitFor(() =>
-        expect(completionDialog()?.contains(document.activeElement)).toBe(true),
-      );
-      dismissCompletion();
-      await fixture.whenStable();
+      expectCompletionToast(1, 0);
+      expect(messages.add).toHaveBeenCalledTimes(2);
+      expectStatus('1 of 1 file downloaded · 0 failed');
       all.click();
       await fixture.whenStable();
       confirmationButton('Cancel').click();
@@ -575,8 +635,6 @@ describe('Download', () => {
       const all = downloadAllButton();
       all.click();
       http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
-      await fixture.whenStable();
-      dismissCompletion();
       await fixture.whenStable();
       all.focus();
       all.click();
@@ -615,9 +673,6 @@ describe('Download', () => {
     retryButton()!.click();
     http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
     await fixture.whenStable();
-
-    dismissCompletion();
-    await fixture.whenStable();
     downloadAllButton().click();
     expect(document.querySelector('[role="alertdialog"][aria-modal="true"]')).toBeNull();
     http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report again']));
@@ -647,30 +702,46 @@ describe('Download', () => {
     expect(element.textContent).toContain(photo.filename);
   });
 
-  it.each(['Done', 'Escape', 'Close'] as const)(
-    'dismisses the finished modal with %s and returns focus to Download all',
-    async (action) => {
+  it.each(['success', 'failure'] as const)(
+    'keeps the %s status after the completion toast expires without moving focus',
+    async (outcome) => {
       await showFiles([report]);
-      downloadAllButton().click();
-      http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
-      await fixture.whenStable();
-      const dialog = completionDialog()!;
-      expect(dialog.textContent).toContain('Downloads finished');
-      await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe('Done'));
-
-      if (action === 'Done') {
-        dismissCompletion();
-      } else if (action === 'Escape') {
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      vi.useFakeTimers();
+      const all = downloadAllButton();
+      all.focus();
+      all.click();
+      const request = http.expectOne(`${listUrl}/${report.encFilename}`);
+      if (outcome === 'success') {
+        request.flush(new Blob(['report']));
       } else {
-        dialog.querySelector<HTMLButtonElement>('[aria-label="Close download summary"]')!.click();
+        request.error(new ProgressEvent('error'));
+        http.expectOne(`${listUrl}/${report.encFilename}`).error(new ProgressEvent('error'));
       }
-      await fixture.whenStable();
-
-      expect(completionDialog()).toBeNull();
-      expect(document.activeElement).toBe(downloadAllButton());
       fixture.detectChanges();
+      expectCompletionToast(outcome === 'success' ? 1 : 0, outcome === 'success' ? 0 : 1);
+      expect(document.activeElement).toBe(all);
+      expectStatus(
+        outcome === 'success'
+          ? '1 of 1 file downloaded · 0 failed'
+          : '0 of 1 file downloaded · 1 failed',
+      );
+      const status = statusMessage();
+
+      await vi.advanceTimersByTimeAsync(3000);
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(1000);
+      fixture.detectChanges();
+
+      expect(element.querySelector('.p-toast-message')).toBeNull();
+      expect(statusMessage()).toBe(status);
+      expectStatus(
+        outcome === 'success'
+          ? '1 of 1 file downloaded · 0 failed'
+          : '0 of 1 file downloaded · 1 failed',
+      );
       expect(completionDialog()).toBeNull();
+      expect(document.activeElement).toBe(all);
+      expect(messages.add).toHaveBeenCalledOnce();
     },
   );
 
@@ -705,7 +776,7 @@ describe('Download', () => {
     http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
     await fixture.whenStable();
 
-    expect(completionDialog()?.textContent).toContain('1 saved · 0 failed');
+    expectCompletionToast(1, 0);
     expect(savedNames).toEqual([report.filename]);
     expect(sleepInstance().disable).toHaveBeenCalled();
   });
@@ -730,7 +801,7 @@ describe('Download', () => {
       if (action === 'finish') {
         request.flush(new Blob(['report']));
         await fixture.whenStable();
-        expect(completionDialog()?.textContent).toContain('1 saved · 0 failed');
+        expectCompletionToast(1, 0);
       } else {
         fixture.destroy();
         expect(request.cancelled).toBe(true);

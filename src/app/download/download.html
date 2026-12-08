@@ -1,3 +1,5 @@
+<p-toast/>
+
 @if (downloads.loading() || downloads.queuing()) {
   <div class="sticky top-0 z-10">
     @if (downloads.loading()) {
@@ -58,7 +60,6 @@
                   (onClick)="startDownloadBatch(true)"
                   [disabled]="downloads.queuing()"
                   [outlined]="true"
-                  [pt]="{ root: { 'aria-haspopup': 'dialog' } }"
                   ariaLabel="Retry failed files"
                   class="shrink-0"
                   icon="pi pi-refresh"
@@ -74,23 +75,28 @@
                 ariaLabel="Download all files"
                 class="shrink-0"
                 icon="pi pi-download"
-                label="Download {{ downloads.files().length }} Files"
+                label="Download"
               />
             </div>
           </div>
 
-          <app-download-confirmation-dialog
-            (hidden)="
-              !downloadDialogVisible() &&
-                downloadAllButton.el.nativeElement.querySelector('button')?.focus()
-            "
-          />
+          <div class="px-4 pb-4">
+            <p-message
+              [closable]="false"
+              [severity]="downloads.failedCount() > 0 ? 'error' : 'success'"
+              aria-atomic="true"
+              aria-live="polite"
+              class="w-full"
+              role="status"
+            >
+              {{ downloadedCount() }} of {{ files.length }}
+              {{ files.length === 1 ? 'file' : 'files' }} downloaded ·
+              {{ downloads.failedCount() }} failed
+            </p-message>
+          </div>
 
-          <app-download-summary-dialog
+          <app-download-confirmation-dialog
             (hidden)="downloadAllButton.el.nativeElement.querySelector('button')?.focus()"
-            [(visible)]="downloadDialogVisible"
-            [failedCount]="downloads.failedCount()"
-            [savedCount]="downloads.savedCount()"
           />
 
           <ul aria-label="Downloadable files" class="m-0 list-none divide-y divide-surface-700 p-0">

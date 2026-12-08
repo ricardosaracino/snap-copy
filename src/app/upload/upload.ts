@@ -35,6 +35,14 @@ export class Upload {
     () => new Set(this.upload.results().map((result) => result.file)),
   );
 
+  protected readonly failedFiles = computed(
+    () => new Set(this.upload.failures().map((failure) => failure.file)),
+  );
+
+  protected readonly fileCount = computed(() =>
+    this.batches().reduce((count, batch) => count + batch.length, 0),
+  );
+
   protected uploadedCount = 0;
 
   protected shareDialogVisible = signal(false);
@@ -68,13 +76,11 @@ export class Upload {
   }
 
   protected onSelect(event: FileSelectEvent): void {
-
     const names = new Set(this.upload.results().map((result) => result.file.name));
 
     const accepted = new Set<File>();
 
     for (let index = 0; index < event.currentFiles.length;) {
-
       const file = event.currentFiles[index];
 
       if (names.has(file.name)) {
