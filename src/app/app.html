@@ -61,12 +61,16 @@
 
 <footer class="shrink-0">
   <p-toolbar
-    [pt]="{ start: { class: 'hidden sm:flex' }, end: { class: 'ms-auto min-w-0' } }"
+    [pt]="{ start: { class: 'min-w-0' }, end: { class: 'ms-auto min-w-0' } }"
     aria-label="Footer"
     class="gap-3 rounded-none border-0 py-3"
   >
     <ng-template #start>
-      <small class="text-sm text-muted-color">© {{ year }} Ricardo Saracino</small>
+      <div class="flex flex-col">
+        <small class="hidden text-sm text-muted-color sm:block">
+          © {{ year }} Ricardo Saracino
+        </small>
+      </div>
     </ng-template>
 
     <ng-template #end>

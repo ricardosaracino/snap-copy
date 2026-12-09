@@ -39,16 +39,29 @@ function runCli(args = ['build'], apiBaseUrl) {
     env.API_BASE_URL = apiBaseUrl;
   }
 
-  return spawnSync(process.execPath, [join(fixtureRoot, 'scripts', 'ng.mjs'), ...args], {
+  const startedAt = Date.now();
+  const result = spawnSync(process.execPath, [join(fixtureRoot, 'scripts', 'ng.mjs'), ...args], {
     cwd: fixtureRoot,
     env,
     encoding: 'utf8',
   });
+  return {...result, startedAt, finishedAt: Date.now()};
 }
 
 function cliArguments(result) {
   assert.equal(result.status, 0, result.stderr);
-  return JSON.parse(result.stdout);
+  const args = JSON.parse(result.stdout);
+  const timestampPrefix = '__SNAP_COPY_BUILD_TIMESTAMP__=';
+  const timestamps = args.filter((argument) => argument.startsWith(timestampPrefix));
+  assert.equal(timestamps.length, 1);
+  const timestamp = JSON.parse(timestamps[0].slice(timestampPrefix.length));
+  const buildTime = Date.parse(timestamp);
+  assert.equal(new Date(buildTime).toISOString(), timestamp);
+  assert.ok(buildTime >= result.startedAt && buildTime <= result.finishedAt);
+  const timestampIndex = args.indexOf(timestamps[0]);
+  assert.equal(args[timestampIndex - 1], '--define');
+  args.splice(timestampIndex - 1, 2);
+  return args;
 }
 
 test('uses /api when neither .env nor a shell variable supplies a URL', () => {
@@ -59,7 +72,7 @@ test('uses /api when neither .env nor a shell variable supplies a URL', () => {
   ]);
 });
 
-test('loads the URL from .env and only defines the API setting for the browser', async () => {
+test('loads the URL from .env and only defines the API URL and build timestamp', async () => {
   await writeFile(
     join(fixtureRoot, '.env'),
     'API_BASE_URL="https://api.example.test/files"\nUNRELATED_VALUE=not-for-the-browser\n',

@@ -33,7 +33,8 @@
               "qrcode"
             ],
             "define": {
-              "__SNAP_COPY_API_BASE_URL__": "\"/api\""
+              "__SNAP_COPY_API_BASE_URL__": "\"/api\"",
+              "__SNAP_COPY_BUILD_TIMESTAMP__": "null"
             },
             "assets": [
               "src/favicon.ico",

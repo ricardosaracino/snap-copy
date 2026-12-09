@@ -1,9 +1,11 @@
+import { DatePipe } from '@angular/common';
 import { Component, input, model, output } from '@angular/core';
 import { Button } from '@openng/optimus-ui/button';
 import { Dialog } from '@openng/optimus-ui/dialog';
+import { version } from '../../../package.json';
 
 @Component({
-  imports: [Button, Dialog],
+  imports: [Button, DatePipe, Dialog],
   selector: 'app-about-dialog',
   styleUrl: './about-dialog.scss',
   templateUrl: './about-dialog.html',
@@ -13,6 +15,8 @@ export class AboutDialog {
   readonly visible = model(false);
   readonly hidden = output<void>();
 
+  protected readonly buildTimestamp = __SNAP_COPY_BUILD_TIMESTAMP__;
+  protected readonly version = version;
   protected readonly technologyGroups = [
     {
       id: 'frontend',

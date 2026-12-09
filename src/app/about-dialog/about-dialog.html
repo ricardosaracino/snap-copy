@@ -16,6 +16,19 @@
     Share files between devices using a link or QR code. No account required.
   </p>
 
+  <section aria-labelledby="about-version-copyright" class="mt-6">
+    <p class="m-0 text-sm text-muted-color">Version {{ version }}</p>
+  @if (buildTimestamp) {
+    <p class="m-0 mt-1 text-sm text-muted-color">
+      Built
+      <time [attr.datetime]="buildTimestamp"
+      >{{ buildTimestamp | date: 'yyyyMMddHHmm' : 'UTC' }}
+      </time>
+    </p>
+  }
+  <p class="m-0 mt-2 text-sm text-muted-color">© {{ year() }} Ricardo Saracino</p>
+  </section>
+
   <section aria-labelledby="about-sharing" class="mt-6">
     <h2 class="m-0 mb-2 text-base font-semibold" id="about-sharing">File sharing</h2>
     <ul class="m-0 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-color">
@@ -69,7 +82,6 @@
   </div>
 
   <ng-template #footer>
-    <small class="text-sm text-muted-color">© {{ year() }} Ricardo Saracino</small>
     <p-button (onClick)="visible.set(false)" [autofocus]="true" class="ms-auto" label="Close"/>
   </ng-template>
 </p-dialog>

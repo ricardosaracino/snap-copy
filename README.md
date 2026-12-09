@@ -69,6 +69,13 @@ These commands use the tools installed in the project.
 | Format the project                               | `npm run format`            |
 | Check project formatting                         | `npm run format:check`      |
 
+`npm start`, `npm run build`, and `npm run watch` embed their startup time in the application.
+About displays it beneath the version in UTC as `Built yyyyMMddHHmm`, for example,
+`Built 202612091430`. The footer displays the same value after `Build`. The timestamp stays fixed
+when you reopen About or reload the page.
+Development serve/watch rebuilds retain the same timestamp until the process is restarted.
+Direct Angular CLI commands and unit tests omit the timestamp by default.
+
 App tests run through the Angular CLI unit-test builder with Vitest and jsdom. The `.spec.ts`
 files sit alongside the components and state helpers they test. `test:config` uses Node's test
 runner to check environment loading and the CSP postbuild script. End-to-end testing isn't set up.
