@@ -278,6 +278,24 @@ If you change the public domain, update the HTML metadata, route canonical URL, 
 URL, sitemap entries, links in `llms.txt`, and the ARD manifest's publisher domain and resource URL
 together.
 
+### Android App Links
+
+[public/.well-known/assetlinks.json](public/.well-known/assetlinks.json) associates `snapcopy.cc`
+with the Android app `cc.snapcopy.app`. It allows Android to verify the app's existing
+`https://snapcopy.cc/download/` links so download QR codes can open the installed app when supported
+links are enabled.
+
+Keep the package name and SHA-256 certificate fingerprint aligned with the released Android app.
+For Play-distributed builds, use the **App signing key certificate** fingerprint from Play Console.
+See [Android's website association requirements](https://developer.android.com/training/app-links/configure-assetlinks).
+
+The existing asset configuration copies the association to
+`dist/snap-copy/browser/.well-known/assetlinks.json`. Deploy the complete browser output, including
+the hidden `.well-known` directory, and merge the exact Nginx location below into the site
+configuration. Validate and reload Nginx as described in [Verify and roll back](#verify-and-roll-back).
+The public HTTPS URL must return HTTP 200 with `Content-Type: application/json` directly, without
+redirects, authentication, or an HTML challenge. The location returns HTTP 404 if the file is missing.
+
 ### Agentic Resource Discovery
 
 [public/.well-known/ard.json](public/.well-known/ard.json) describes the browser-based file-sharing
@@ -392,8 +410,8 @@ in Bash by default.
 
 Cloudflare handles public HTTPS and connects to the Nginx HTTPS origin on port 443. The API listens
 on `127.0.0.1:3000`. This example extends the origin configuration checked on December 6, 2026 with
-the `robots.txt`, `sitemap.xml`, ARD manifest, LLM guide, JavaScript source-map locations,
-static asset cache rules, and origin compression settings.
+the `robots.txt`, `sitemap.xml`, Android App Links association, ARD manifest, LLM guide,
+JavaScript source-map locations, static asset cache rules, and origin compression settings.
 The site file is `/etc/nginx/conf.d/snapcopy.conf`, included from the `http` block of
 `/etc/nginx/nginx.conf`.
 Keep the global `mime.types` include and the origin certificate files shown below. Merge changes
@@ -489,6 +507,13 @@ server {
     try_files $uri =404;
   }
 
+  location = /.well-known/assetlinks.json {
+    types { }
+    default_type application/json;
+    expires -1;
+    try_files $uri =404;
+  }
+
   location ~ "^/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|css)$" {
     gzip on;
     expires 1y;
@@ -535,9 +560,9 @@ disabled buffering, and timeouts support file transfers. API responses keep the 
 headers.
 
 `expires -1` gives both HTML files and the metadata files (`security.txt`, `robots.txt`, `sitemap.xml`,
-`llms.txt`, and `ard.json`) `Cache-Control: no-cache` so clients revalidate after deployment. Both HTML
-locations disable ETags and modification-date validation so a conditional request receives a fresh
-HTTP 200 response, keeping the CSP nonce and HTML together.
+`llms.txt`, `ard.json`, and `assetlinks.json`) `Cache-Control: no-cache` so clients revalidate after
+deployment. Both HTML locations disable ETags and modification-date validation so a conditional
+request receives a fresh HTTP 200 response, keeping the CSP nonce and HTML together.
 The HTML locations replace all nonce placeholders with `$request_id`, matching the CSP header.
 Nginx's substitution filter defaults to `text/html`; `gzip_static off` prevents precompressed HTML
 from bypassing substitution. Ordinary response gzip can remain enabled. The deployed Nginx build
@@ -761,6 +786,37 @@ file may return HTTP 304, while a changed manifest must return HTTP 200 with the
 In a local or staging Nginx deployment, also test with the manifest absent from the document root:
 `/.well-known/ard.json` must return HTTP 404, with no Angular client shell. Restore the file and
 confirm that the same URL returns JSON again.
+
+Check the Android App Links association:
+
+```bash
+curl --fail --silent --show-error --max-time 30 --include https://snapcopy.cc/.well-known/assetlinks.json
+```
+
+Expect HTTP 200 directly, `Content-Type: application/json`, `Cache-Control: no-cache`, and the same
+six security headers. The JSON body should match `public/.well-known/assetlinks.json`, including
+the package name, relation, and certificate fingerprint. Keep redirect following disabled so a
+redirect cannot hide a broken association. If Cloudflare serves a stale response, purge this exact
+URL and check it again.
+
+In a local or staging Nginx deployment, also test with the association absent from the document
+root. Repeat the request without `--fail`: it must return HTTP 404 without the Angular client
+shell. Restore the file and confirm that the same URL returns JSON again.
+
+On Android 12 or newer, install a build signed with the certificate listed in the association and
+request verification:
+
+```bash
+adb shell pm verify-app-links --re-verify cc.snapcopy.app
+
+adb shell pm get-app-links cc.snapcopy.app
+```
+
+Allow time for the device to fetch the association, then repeat `get-app-links` and confirm that
+`snapcopy.cc` reports `verified`. With **Open supported links** enabled, scan a new download QR
+code with the app closed, then scan another with the app open. Both should open the corresponding
+transfer in SnapCopy. On a device without the app, confirm that the QR link opens the browser
+download page. See [Android's App Links verification guide](https://developer.android.com/training/app-links/verify-applinks).
 
 Check the JavaScript source maps using the same local build that was deployed:
 
