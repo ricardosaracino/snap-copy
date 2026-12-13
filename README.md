@@ -390,15 +390,12 @@ repository root after applying the one-time Nginx configuration below. Later rel
 need the static-file copy; they don't need an Nginx edit or reload. Run each command separately and
 continue only if it succeeds:
 
-```bash
-npm ci
-
-npm run build
-
-ssh root@ssh.snapcopy.cc 'find /var/www/snapcopy/ui -mindepth 1 -delete'
-
-scp -r dist/snap-copy/browser/. root@ssh.snapcopy.cc:/var/www/snapcopy/ui/
-```
+| Task                 | Command                                                                      |
+|----------------------|------------------------------------------------------------------------------|
+| Install dependencies | `npm ci`                                                                     |
+| Build for production | `npm run build`                                                              |
+| Clear deployed files | `ssh root@ssh.snapcopy.cc 'find /var/www/snapcopy/ui -mindepth 1 -delete'`   |
+| Upload the build     | `scp -r dist/snap-copy/browser/. root@ssh.snapcopy.cc:/var/www/snapcopy/ui/` |
 
 The SSH command clears everything inside the destination, including hidden files, but keeps the
 directory itself. Keep a copy of the previous complete browser build so you can roll back. The site

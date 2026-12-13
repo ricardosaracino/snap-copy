@@ -177,17 +177,21 @@ describe('App', () => {
     expect(element.querySelector('main router-outlet')).not.toBeNull();
   });
 
-  it('preserves the labeled social links in the footer', () => {
+  it('renders labeled download and social links in the footer', () => {
     const links = Array.from(
       element.querySelectorAll<HTMLAnchorElement>('footer a[href^="https://"]'),
     );
 
     expect(links.map((link) => link.href)).toEqual([
+      'https://github.com/ricardosaracino/snapcopy-android/releases/latest/snapcopy.apk',
+      'https://github.com/ricardosaracino/snapcopy-explorer/releases/latest/SnapCopyExplorer-x64.msix',
       'https://github.com/ricardosaracino',
       'https://www.linkedin.com/in/ricardo-saracino/',
       'https://www.facebook.com/profile.php?id=100025263383397',
       'https://x.com/ricardosaracino',
     ]);
+    expect(links[0].getAttribute('aria-label')).toBe('Download for Android (opens in a new tab)');
+    expect(links[1].getAttribute('aria-label')).toBe('Download for Windows (opens in a new tab)');
     for (const link of links) {
       expect(link.getAttribute('aria-label')).toContain('opens in a new tab');
       expect(link.target).toBe('_blank');
