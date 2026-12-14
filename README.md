@@ -115,17 +115,22 @@ returns them. It shows filenames, sizes, and image thumbnails where available. I
 the page explains that the files may have expired or been removed. If it can't load the list,
 it asks you to reload.
 
-- You can download files individually or as a batch. When a batch starts, it takes a snapshot of
-  the displayed list from bottom to top, then downloads one file at a time with a 250 ms pause
+- Each file starts checked. Use the circular checkbox at the top right of its preview to exclude it.
+  Unchecked files show **Ignored** and are skipped by individual downloads, batches, and retries.
+  Check the file again to include it. Selection is disabled while transfers are in progress.
+- You can download checked files individually or as a batch. When a batch starts, it takes a snapshot
+  of the checked files from top to bottom, then downloads one file at a time with a 250 ms pause
   between files.
 - Each file gets one automatic retry. If both attempts fail, its row moves to the top and the
   batch carries on with the remaining files. **Retry failed files** starts a batch with only the
-  files that failed.
+  checked files that failed.
 - Larger files contribute more to the progress percentage, which reaches 100% only if every
-  transfer in that run succeeds. Download controls are disabled while transfers are in progress.
+  transfer in that run succeeds. Ignored files are excluded from progress and download counts.
+  Download controls are disabled while transfers are in progress, or when no files are checked.
 - The first full batch starts immediately. If you start another full batch, the app asks you to
-  confirm. When a batch finishes, including a retry batch, it shows how many files were saved and
-  how many failed. A file counts as saved once it's been handed to the browser's download mechanism.
+  confirm how many checked files will download. When a batch finishes, including a retry batch,
+  it shows how many files were saved and how many failed. A file counts as saved once it's been
+  handed to the browser's download mechanism.
 - During bulk downloads, the app tries to keep the device awake using Wake Lock when available,
   or a video fallback otherwise. This isn't guaranteed to work, but downloads continue if the
   request is refused. The app releases sleep prevention when the batch ends or the page is destroyed.

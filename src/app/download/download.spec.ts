@@ -100,6 +100,15 @@ describe('Download', () => {
     return button!;
   }
 
+  function selectionCheckbox(filename: string): HTMLInputElement {
+    const checkbox = downloadButton(filename)
+      .closest('li')
+      ?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    expect(checkbox).not.toBeNull();
+    expect(checkbox?.getAttribute('aria-label')).toBe(`Include ${filename} in downloads`);
+    return checkbox!;
+  }
+
   function expectBadge(filename: string, label: string, severity: string): void {
     const badge = downloadButton(filename).closest('li')?.querySelector('.p-badge');
     expect(badge?.textContent?.trim()).toBe(label);
@@ -122,7 +131,9 @@ describe('Download', () => {
   }
 
   function downloadAllButton(): HTMLButtonElement {
-    return element.querySelector<HTMLButtonElement>('button[aria-label="Download all files"]')!;
+    return element.querySelector<HTMLButtonElement>(
+      'button[aria-label="Download selected files"]',
+    )!;
   }
 
   function retryButton(): HTMLButtonElement | null {
@@ -229,6 +240,10 @@ describe('Download', () => {
     expect(rows[1].querySelector('.pi-file')).not.toBeNull();
     expect(downloadButton(photo.filename).disabled).toBe(false);
     expect(downloadButton(report.filename).disabled).toBe(false);
+    expect(selectionCheckbox(photo.filename).checked).toBe(true);
+    expect(selectionCheckbox(report.filename).checked).toBe(true);
+    expect(selectionCheckbox(photo.filename).disabled).toBe(false);
+    expect(selectionCheckbox(report.filename).disabled).toBe(false);
     expectBadge(photo.filename, 'Pending', 'warn');
     expectBadge(report.filename, 'Pending', 'warn');
     expectDownloading(photo.filename, false);
@@ -237,6 +252,136 @@ describe('Download', () => {
     expect(element.querySelector('section')?.getAttribute('aria-busy')).toBe('false');
     expect(element.textContent).not.toContain('Done');
     http.expectNone(() => true);
+  });
+
+  it('marks unchecked files ignored and restores pending status when checked again', async () => {
+    await showFiles();
+    const checkbox = selectionCheckbox(photo.filename);
+    checkbox.click();
+    await fixture.whenStable();
+
+    expect(checkbox.checked).toBe(false);
+    expectBadge(photo.filename, 'Ignored', 'secondary');
+    expectBadge(report.filename, 'Pending', 'warn');
+    expect(downloadButton(photo.filename).disabled).toBe(true);
+    expect(downloadButton(report.filename).disabled).toBe(false);
+    expect(downloadAllButton().disabled).toBe(false);
+    expectStatus('0 of 1 file downloaded · 0 failed · 1 ignored');
+    downloadButton(photo.filename).click();
+    http.expectNone(() => true);
+
+    checkbox.click();
+    await fixture.whenStable();
+    expect(checkbox.checked).toBe(true);
+    expectBadge(photo.filename, 'Pending', 'warn');
+    expect(downloadButton(photo.filename).disabled).toBe(false);
+    expectStatus('0 of 2 files downloaded · 0 failed');
+    http.expectNone(() => true);
+  });
+
+  it('disables batch downloads when all files are ignored without starting download history', async () => {
+    await showFiles([photo]);
+    const checkbox = selectionCheckbox(photo.filename);
+    checkbox.click();
+    await fixture.whenStable();
+    expect(downloadAllButton().disabled).toBe(true);
+    expectStatus('0 of 0 files downloaded · 0 failed · 1 ignored');
+    downloadAllButton().click();
+    expect(NoSleepApp).not.toHaveBeenCalled();
+    expect(messages.add).not.toHaveBeenCalled();
+    http.expectNone(() => true);
+
+    checkbox.click();
+    await fixture.whenStable();
+    expect(downloadAllButton().disabled).toBe(false);
+    downloadAllButton().click();
+    expect(document.querySelector('[role="alertdialog"][aria-modal="true"]')).toBeNull();
+    http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['photo']));
+    await fixture.whenStable();
+    expectCompletionToast(1, 0);
+  });
+
+  it('downloads only checked files and confirms the selected count for repeat batches', async () => {
+    await showFiles();
+    selectionCheckbox(report.filename).click();
+    await fixture.whenStable();
+    downloadAllButton().click();
+    const request = http.expectOne(`${listUrl}/${photo.encFilename}`);
+    await fixture.whenStable();
+    expect(selectionCheckbox(photo.filename).disabled).toBe(true);
+    expect(selectionCheckbox(report.filename).disabled).toBe(true);
+    selectionCheckbox(report.filename).click();
+    expect(selectionCheckbox(report.filename).checked).toBe(false);
+    request.flush(new Blob(['photo']));
+    await fixture.whenStable();
+
+    expect(savedNames).toEqual([photo.filename]);
+    expectBadge(photo.filename, 'Completed', 'success');
+    expectBadge(report.filename, 'Ignored', 'secondary');
+    expectStatus('1 of 1 file downloaded · 0 failed · 1 ignored');
+    expectCompletionToast(1, 0);
+    expect(selectionCheckbox(photo.filename).disabled).toBe(false);
+    expect(selectionCheckbox(report.filename).disabled).toBe(false);
+    downloadAllButton().click();
+    await fixture.whenStable();
+    expect(confirmationDialog().textContent).toContain('Download selected files again?');
+    expect(confirmationDialog().textContent).toContain(
+      'This will download 1 selected file again, including files already downloaded.',
+    );
+    confirmationButton('Download again').click();
+    http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['photo again']));
+    await fixture.whenStable();
+    expect(savedNames).toEqual([photo.filename, photo.filename]);
+    http.expectNone(() => true);
+
+    selectionCheckbox(photo.filename).click();
+    await fixture.whenStable();
+    expectBadge(photo.filename, 'Ignored', 'secondary');
+    expectStatus('0 of 0 files downloaded · 0 failed · 2 ignored');
+    selectionCheckbox(photo.filename).click();
+    await fixture.whenStable();
+    expectBadge(photo.filename, 'Completed', 'success');
+    expectStatus('1 of 1 file downloaded · 0 failed · 1 ignored');
+  });
+
+  it('excludes ignored failures from retry controls and restores the failure when checked again', async () => {
+    await showFiles();
+    downloadButton(photo.filename).click();
+    const first = http.expectOne(`${listUrl}/${photo.encFilename}`);
+    await fixture.whenStable();
+    expect(selectionCheckbox(photo.filename).disabled).toBe(true);
+    expect(selectionCheckbox(report.filename).disabled).toBe(true);
+    first.error(new ProgressEvent('error'));
+    http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
+    await fixture.whenStable();
+    expect(retryButton()).not.toBeNull();
+
+    selectionCheckbox(photo.filename).click();
+    await fixture.whenStable();
+    expectBadge(photo.filename, 'Ignored', 'secondary');
+    expect(
+      downloadButton(photo.filename).closest('li')?.querySelector('[role="alert"]'),
+    ).toBeNull();
+    expect(retryButton()).toBeNull();
+    expectStatus('0 of 1 file downloaded · 0 failed · 1 ignored', 'success');
+
+    downloadAllButton().click();
+    http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
+    await fixture.whenStable();
+    expectCompletionToast(1, 0);
+    expect(savedNames).toEqual([report.filename]);
+
+    selectionCheckbox(photo.filename).click();
+    await fixture.whenStable();
+    expectBadge(photo.filename, 'Failed', 'danger');
+    expectStatus('1 of 2 files downloaded · 1 failed', 'error');
+    expect(retryButton()?.textContent?.trim()).toBe('Retry 1 Files');
+    retryButton()!.click();
+    http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['photo']));
+    await fixture.whenStable();
+    expectCompletionToast(1, 0);
+    expect(savedNames).toEqual([report.filename, photo.filename]);
+    expectStatus('2 of 2 files downloaded · 0 failed', 'success');
   });
 
   it.each([
@@ -363,7 +508,7 @@ describe('Download', () => {
     vi.useFakeTimers();
     expect(element.querySelector('[aria-label="Overall download progress"]')).toBeNull();
     const all = element.querySelector<HTMLButtonElement>(
-      'button[aria-label="Download all files"]',
+      'button[aria-label="Download selected files"]',
     )!;
     all.click();
     const imageRequest = http.expectOne(`${listUrl}/${photo.encFilename}`);
@@ -601,9 +746,9 @@ describe('Download', () => {
       expect(messages.add).toHaveBeenCalledOnce();
       all.click();
       await fixture.whenStable();
-      expect(confirmationDialog().textContent).toContain('Download all files again?');
+      expect(confirmationDialog().textContent).toContain('Download selected files again?');
       expect(confirmationDialog().textContent).toContain(
-        'This will download all 1 files again, including files already downloaded.',
+        'This will download 1 selected file again, including files already downloaded.',
       );
       http.expectNone(() => true);
       const accept = confirmationButton('Download again');

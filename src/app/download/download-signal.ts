@@ -22,6 +22,7 @@ import { progressFraction, transferProgress } from '../transfer-progress';
 
 export interface DownloadItem extends Omit<FileListItem, 'thumbnailUrl'> {
   readonly thumbnailSrc: string | null;
+  readonly selected: boolean;
   readonly downloaded: boolean;
   /** Selected for download and waiting or running. */
   readonly queued: boolean;
@@ -31,12 +32,15 @@ export interface DownloadItem extends Omit<FileListItem, 'thumbnailUrl'> {
 
 export interface DownloadSignal {
   readonly files: Signal<DownloadItem[]>;
+  readonly selectedCount: Signal<number>;
   readonly savedCount: Signal<number>;
   readonly failedCount: Signal<number>;
   readonly loading: Signal<boolean>;
   readonly queuing: Signal<boolean>;
   readonly progress: Signal<number>;
   readonly error: Signal<string | null>;
+
+  setSelected(file: DownloadItem, selected: boolean): void;
 
   download(file: DownloadItem): void;
 
@@ -106,6 +110,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
           files: files.map(({ thumbnailUrl, ...file }) => ({
             ...file,
             thumbnailSrc: thumbnailUrl ? `${baseUrl}/${thumbnailUrl.replace(/^\/+/, '')}` : null,
+            selected: true,
             downloaded: false,
             queued: false,
             downloading: false,
@@ -150,9 +155,9 @@ export function downloadSignal(uuid: string): DownloadSignal {
         ...current,
         files: failed
           ? [
-            ...files.filter((file) => file.encFilename === filename),
-            ...files.filter((file) => file.encFilename !== filename),
-          ]
+              ...files.filter((file) => file.encFilename === filename),
+              ...files.filter((file) => file.encFilename !== filename),
+            ]
           : files,
         transfers: current.transfers.map((entry) =>
           entry.id === transfer.id ? { ...entry, fraction: failed ? 0 : 1, status } : entry,
@@ -162,7 +167,6 @@ export function downloadSignal(uuid: string): DownloadSignal {
   }
 
   function saveFile(response: HttpResponse<Blob>, file: DownloadItem): void {
-
     if (response.body === null) {
       throw new Error('The download response has no body.');
     }
@@ -191,7 +195,6 @@ export function downloadSignal(uuid: string): DownloadSignal {
   }
 
   function startDownloads(selection: readonly DownloadItem[]): void {
-
     if (destroyRef.destroyed) {
       return;
     }
@@ -200,7 +203,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
     const selected = new Set(selection.map((file) => file.encFilename));
     // Snapshot the displayed top-to-bottom order before failed rows can move.
     const transfers = current.files
-      .filter((file) => selected.has(file.encFilename) && !file.queued)
+        .filter((file) => selected.has(file.encFilename) && file.selected && !file.queued)
       .map((file): DownloadTransfer => ({ id: Symbol(), file, fraction: 0, status: 'pending' }));
 
     if (transfers.length === 0) {
@@ -220,9 +223,9 @@ export function downloadSignal(uuid: string): DownloadSignal {
       transfers: [
         ...(queuing()
           ? current.transfers.filter(
-            (transfer) =>
-              transfer.status !== 'failed' || !accepted.has(transfer.file.encFilename),
-          )
+                (transfer) =>
+                    transfer.status !== 'failed' || !accepted.has(transfer.file.encFilename),
+            )
           : []),
         ...transfers,
       ],
@@ -262,6 +265,20 @@ export function downloadSignal(uuid: string): DownloadSignal {
     );
   }
 
+  function setSelected(file: DownloadItem, selected: boolean): void {
+
+    if (destroyRef.destroyed || queuing()) {
+      return;
+    }
+
+    state.update((current) => ({
+      ...current,
+      files: current.files.map((entry) =>
+          entry.encFilename === file.encFilename ? { ...entry, selected } : entry,
+      ),
+    }));
+  }
+
   function download(file: DownloadItem): void {
     startDownloads([file]);
   }
@@ -297,14 +314,18 @@ export function downloadSignal(uuid: string): DownloadSignal {
 
   return {
     files: computed(() => state().files),
+    selectedCount: computed(() => state().files.filter((file) => file.selected).length),
     savedCount: computed(
       () => state().transfers.filter((transfer) => transfer.status === 'downloaded').length,
     ),
-    failedCount: computed(() => state().files.filter((file) => file.error !== null).length),
+    failedCount: computed(
+        () => state().files.filter((file) => file.selected && file.error !== null).length,
+    ),
     loading: computed(() => state().loading),
     queuing,
     progress: computed(() => transferProgress(state().transfers)),
     error: computed(() => state().error),
+    setSelected,
     download,
     downloadAll,
     retryFailed,

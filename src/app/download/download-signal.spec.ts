@@ -91,6 +91,8 @@ describe('downloadSignal', () => {
     ]);
     expect(downloads.files()[1].encFilename).toBe(photo.encFilename);
     expect(downloads.files().map((file) => file.size)).toEqual([report.size, photo.size]);
+    expect(downloads.files().map((file) => file.selected)).toEqual([true, true]);
+    expect(downloads.selectedCount()).toBe(2);
     expect(downloads.files().map((file) => file.downloaded)).toEqual([false, false]);
     expect(downloads.files().map((file) => file.downloading)).toEqual([false, false]);
     expect(downloads.loading()).toBe(false);
@@ -240,6 +242,116 @@ describe('downloadSignal', () => {
     expect(downloads.progress()).toBe(100);
     expect(downloads.queuing()).toBe(false);
     http.expectNone(() => true);
+  });
+
+  it('skips ignored files and weights batch progress only by the selected files', () => {
+    vi.useFakeTimers();
+    const last = batchFiles[0];
+    loadFiles([photo, report, last]);
+    const ignored = downloads.files()[1];
+    downloads.setSelected(ignored, false);
+    expect(downloads.selectedCount()).toBe(2);
+
+    downloads.download(ignored);
+    http.expectNone(() => true);
+    downloads.downloadAll();
+    const firstRequest = http.expectOne(`${listUrl}/${photo.encFilename}`);
+    firstRequest.event({ type: HttpEventType.DownloadProgress, loaded: 50, total: 100 });
+    expect(downloads.progress()).toBe(25);
+    firstRequest.flush(new Blob(['photo']));
+    expect(downloads.progress()).toBe(50);
+    vi.advanceTimersByTime(250);
+    http.expectOne(`${listUrl}/${last.encFilename}`).flush(new Blob(['last']));
+    vi.advanceTimersByTime(250);
+
+    expect(saved.map((file) => file.filename)).toEqual([photo.filename, last.filename]);
+    expect(downloads.progress()).toBe(100);
+    expect(downloads.savedCount()).toBe(2);
+    expect(downloads.failedCount()).toBe(0);
+    expect(downloads.queuing()).toBe(false);
+    expect(downloads.files()[1]).toMatchObject({
+      selected: false,
+      downloaded: false,
+      queued: false,
+    });
+    http.expectNone(() => true);
+  });
+
+  it('does nothing when all files are ignored and allows selecting them again', () => {
+    loadFiles([photo]);
+    const file = downloads.files()[0];
+    downloads.setSelected(file, false);
+    downloads.download(file);
+    downloads.downloadAll();
+    downloads.retryFailed();
+
+    expect(downloads.selectedCount()).toBe(0);
+    expect(downloads.queuing()).toBe(false);
+    expect(downloads.progress()).toBe(0);
+    expect(downloads.savedCount()).toBe(0);
+    http.expectNone(() => true);
+
+    downloads.setSelected(file, true);
+    downloads.download(file);
+    http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['photo']));
+    expect(downloads.selectedCount()).toBe(1);
+    expect(saved.map((entry) => entry.filename)).toEqual([photo.filename]);
+    expect(downloads.progress()).toBe(100);
+  });
+
+  it('keeps selection fixed during requests and pauses between files', () => {
+    vi.useFakeTimers();
+    loadFiles([photo, report, batchFiles[0]]);
+    const [first, second, ignored] = downloads.files();
+    downloads.setSelected(ignored, false);
+    downloads.downloadAll();
+    downloads.setSelected(first, false);
+    downloads.setSelected(second, false);
+    downloads.setSelected(ignored, true);
+    expect(downloads.files().map((file) => file.selected)).toEqual([true, true, false]);
+
+    http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['photo']));
+    downloads.setSelected(first, false);
+    downloads.setSelected(second, false);
+    downloads.setSelected(ignored, true);
+    expect(downloads.files().map((file) => file.selected)).toEqual([true, true, false]);
+    vi.advanceTimersByTime(250);
+    http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
+    downloads.setSelected(first, false);
+    downloads.setSelected(ignored, true);
+    expect(downloads.files().map((file) => file.selected)).toEqual([false, true, true]);
+    expect(saved.map((file) => file.filename)).toEqual([photo.filename, report.filename]);
+    http.expectNone(() => true);
+  });
+
+  it('skips ignored failures on retry and restores them when selected again', () => {
+    vi.useFakeTimers();
+    loadFiles();
+    downloads.downloadAll();
+    http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
+    http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
+    vi.advanceTimersByTime(250);
+    http.expectOne(`${listUrl}/${report.encFilename}`).error(new ProgressEvent('error'));
+    http.expectOne(`${listUrl}/${report.encFilename}`).error(new ProgressEvent('error'));
+    expect(downloads.failedCount()).toBe(2);
+
+    const ignored = downloads.files().find((file) => file.encFilename === photo.encFilename)!;
+    downloads.setSelected(ignored, false);
+    expect(downloads.failedCount()).toBe(1);
+    downloads.retryFailed();
+    http.expectOne(`${listUrl}/${report.encFilename}`).flush(new Blob(['report']));
+    vi.advanceTimersByTime(250);
+    expect(downloads.failedCount()).toBe(0);
+    expect(downloads.progress()).toBe(100);
+    expect(saved.map((file) => file.filename)).toEqual([report.filename]);
+    http.expectNone(() => true);
+
+    downloads.setSelected(ignored, true);
+    expect(downloads.failedCount()).toBe(1);
+    downloads.retryFailed();
+    http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['photo']));
+    expect(downloads.failedCount()).toBe(0);
+    expect(saved.map((file) => file.filename)).toEqual([report.filename, photo.filename]);
   });
 
   it('reports a loading error without retrying automatically', () => {
@@ -821,6 +933,8 @@ describe('downloadSignal', () => {
     expect(downloads.progress()).toBe(0);
     expect(downloads.queuing()).toBe(false);
     expect(revokeObjectUrl).toHaveBeenCalledExactlyOnceWith('blob:download-1');
+    downloads.setSelected(downloads.files()[0], false);
+    expect(downloads.files()[0].selected).toBe(true);
     downloads.download(downloads.files()[0]);
     downloads.downloadAll();
     downloads.retryFailed();

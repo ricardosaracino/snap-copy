@@ -30,7 +30,7 @@ export class Download {
   protected readonly downloads = downloadSignal(this.uuid);
 
   protected readonly downloadedCount = computed(
-    () => this.downloads.files().filter((file) => file.downloaded).length,
+    () => this.downloads.files().filter((file) => file.selected && file.downloaded).length,
   );
 
   protected readonly hasDownloadedAll = signal(false);
@@ -65,7 +65,7 @@ export class Download {
     if (
       this.downloads.loading() ||
       this.downloads.queuing() ||
-      this.downloads.files().length === 0
+      this.downloads.selectedCount() === 0
     ) {
       return;
     }
@@ -76,9 +76,10 @@ export class Download {
       return;
     }
 
+    const count = this.downloads.selectedCount();
     this.confirmation.confirm({
-      header: 'Download all files again?',
-      message: `This will download all ${this.downloads.files().length} files again, including files already downloaded.`,
+      header: 'Download selected files again?',
+      message: `This will download ${count} selected ${count === 1 ? 'file' : 'files'} again, including files already downloaded.`,
       acceptLabel: 'Download again',
       rejectLabel: 'Cancel',
       rejectButtonProps: { autofocus: true },
@@ -91,7 +92,7 @@ export class Download {
       this.destroyRef.destroyed ||
       this.downloads.loading() ||
       this.downloads.queuing() ||
-      (retryFailed ? this.downloads.failedCount() === 0 : this.downloads.files().length === 0)
+      (retryFailed ? this.downloads.failedCount() === 0 : this.downloads.selectedCount() === 0)
     ) {
       return;
     }
