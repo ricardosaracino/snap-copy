@@ -9,5 +9,6 @@ import { Component, input } from '@angular/core';
   templateUrl: './privacy-policy-content.html',
 })
 export class PrivacyPolicyContent {
+
   readonly idPrefix = input.required<string>();
 }

@@ -68,8 +68,9 @@
       <p class="py-3 text-muted-color">Drag and drop your files here to upload them.</p>
     </ng-template>
 
-    <ng-template #content let-files let-messages="messages" let-uploadedFiles="uploadedFiles">
-      @if (fileCount() > 0) {
+    <ng-template #content let-files let-messages="messages">
+      @let fileCount = files.length + upload.results().length;
+      @if (fileCount > 0) {
         <p-message
           [closable]="false"
           [severity]="upload.failures().length > 0 ? 'error' : 'success'"
@@ -78,9 +79,8 @@
           class="w-full"
           role="status"
         >
-          {{ upload.results().length }} of {{ fileCount() }}
-          {{ fileCount() === 1 ? 'file' : 'files' }} uploaded ·
-          {{ upload.failures().length }} failed
+          {{ upload.results().length }} of {{ fileCount }}
+          {{ fileCount === 1 ? 'file' : 'files' }} uploaded · {{ upload.failures().length }} failed
         </p-message>
       }
 
@@ -88,68 +88,67 @@
         <p-message [severity]="message.severity">{{ message.text }}</p-message>
       }
 
-      @if (files.length > 0 || uploadedFiles.length > 0) {
+      @if (displayFiles().length > 0) {
         <div class="p-fileupload-file-list">
-          @for (row of displayFiles(files, uploadedFiles); track row.file) {
-            <ng-container
-              [ngTemplateOutletContext]="{ $implicit: row.file, index: row.index }"
-              [ngTemplateOutlet]="file"
-            />
+          @for (file of displayFiles(); track file) {
+            @let completed = completedFiles().has(file);
+            @let failed = failedFiles().has(file);
+            <div
+              class="p-fileupload-file flex-col flex-nowrap items-stretch sm:flex-row sm:items-center"
+            >
+              <div class="flex min-w-0 flex-1 items-center gap-4">
+                <div
+                  class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-800"
+                >
+                  @if (file.type.startsWith('image/') && file.objectURL) {
+                    <img
+                      [src]="file.objectURL"
+                      alt=""
+                      class="p-fileupload-file-thumbnail size-full object-contain"
+                      decoding="async"
+                      height="64"
+                      loading="lazy"
+                      width="64"
+                    />
+                  } @else {
+                    <i aria-hidden="true" class="pi pi-file text-2xl text-muted-color"></i>
+                  }
+                </div>
+                <div class="min-w-0 flex-1">
+                  <p class="m-0 font-medium wrap-anywhere">{{ file.name }}</p>
+                  <p class="mt-1 text-sm text-muted-color">{{ file.size | fileSize }}</p>
+                </div>
+              </div>
+              <div class="flex shrink-0 items-center gap-4 self-end sm:self-auto">
+                <div class="flex w-28 justify-end">
+                  <p-badge
+                    [severity]="failed ? 'danger' : completed ? 'success' : 'warn'"
+                    [value]="
+                      failed
+                        ? 'Failed'
+                        : completed
+                          ? uploader.completedLabel()
+                          : uploader.pendingLabel
+                    "
+                  />
+                </div>
+                <p-button
+                  (onClick)="remove($event, file)"
+                  [ariaLabel]="'Remove ' + file.name"
+                  [disabled]="upload.uploading() || upload.deleting()"
+                  [loading]="upload.uploadingFile() === file"
+                  [pt]="{ icon: { 'aria-hidden': 'true' } }"
+                  [rounded]="true"
+                  [text]="true"
+                  icon="pi pi-times"
+                  severity="danger"
+                  type="button"
+                />
+              </div>
+            </div>
           }
         </div>
       }
-    </ng-template>
-
-    <ng-template #file let-file let-index="index">
-      @let completed = completedFiles().has(file);
-      @let failed = failedFiles().has(file);
-      <div class="p-fileupload-file flex-col flex-nowrap items-stretch sm:flex-row sm:items-center">
-        <div class="flex min-w-0 flex-1 items-center gap-4">
-          <div
-            class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-800"
-          >
-            @if (file.type.startsWith('image/') && file.objectURL) {
-              <img
-                [src]="file.objectURL"
-                alt=""
-                class="p-fileupload-file-thumbnail size-full object-contain"
-                height="64"
-                width="64"
-              />
-            } @else {
-              <i aria-hidden="true" class="pi pi-file text-2xl text-muted-color"></i>
-            }
-          </div>
-          <div class="min-w-0 flex-1">
-            <p class="m-0 font-medium wrap-anywhere">{{ file.name }}</p>
-            <p class="mt-1 text-sm text-muted-color">{{ uploader.formatSize(file.size) }}</p>
-          </div>
-        </div>
-        <div class="flex shrink-0 items-center gap-4 self-end sm:self-auto">
-          <div class="flex w-28 justify-end">
-            <p-badge
-              [severity]="failed ? 'danger' : completed ? 'success' : 'warn'"
-              [value]="
-                failed ? 'Failed' : completed ? uploader.completedLabel() : uploader.pendingLabel
-              "
-            />
-          </div>
-          <p-button
-            (onClick)="
-              completed ? uploader.removeUploadedFile(index) : uploader.remove($event, index)
-            "
-            [ariaLabel]="'Remove ' + file.name"
-            [disabled]="upload.uploading() || upload.deleting()"
-            [loading]="upload.uploadingFile() === file"
-            [pt]="{ icon: { 'aria-hidden': 'true' } }"
-            [rounded]="true"
-            [text]="true"
-            icon="pi pi-times"
-            severity="danger"
-            type="button"
-          />
-        </div>
-      </div>
     </ng-template>
   </p-fileupload>
 

@@ -345,6 +345,10 @@ describe('Api', () => {
 
     await expect(result).resolves.toEqual({ files: [] });
 
+    expect(api.thumbnailUrl(`//thumbnail/${encodedUuid}/${encFilename}`)).toBe(
+      `${expected}/thumbnail/${encodedUuid}/${encFilename}`,
+    );
+
     const download = lastValueFrom(api.downloadFileEvents('group', encFilename));
     http.expectOne(`${expected}/download/group/${encFilename}`).flush(new Blob([]));
     await expect(download).resolves.toMatchObject({ type: HttpEventType.Response, status: 200 });

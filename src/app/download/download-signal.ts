@@ -1,29 +1,16 @@
-import { HttpDownloadProgressEvent, HttpEventType, HttpResponse } from '@angular/common/http';
+import { HttpResponse } from '@angular/common/http';
 import { computed, DestroyRef, DOCUMENT, inject, Signal, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import {
-  catchError,
-  concatMap,
-  concatWith,
-  defer,
-  EMPTY,
-  first,
-  from,
-  ignoreElements,
-  Observable,
-  retry,
-  tap,
-  timer,
-} from 'rxjs';
+import { catchError, concatMap, EMPTY, from, Observable, retry, tap, timer } from 'rxjs';
 import { Api } from '../api/api';
-import { API_BASE_URL } from '../api/api-base-url';
 import { FileListItem } from '../api/api.models';
-import { progressFraction, transferProgress } from '../transfer-progress';
+import { Transfer, transferProgress } from '../transfer-progress';
 
-export interface DownloadItem extends Omit<FileListItem, 'thumbnailUrl'> {
+interface DownloadItem extends Omit<FileListItem, 'thumbnailUrl'> {
   readonly thumbnailSrc: string | null;
   readonly selected: boolean;
   readonly downloaded: boolean;
+
   /** Selected for download and waiting or running. */
   readonly queued: boolean;
   readonly downloading: boolean;
@@ -33,6 +20,7 @@ export interface DownloadItem extends Omit<FileListItem, 'thumbnailUrl'> {
 export interface DownloadSignal {
   readonly files: Signal<DownloadItem[]>;
   readonly selectedCount: Signal<number>;
+  readonly downloadedCount: Signal<number>;
   readonly savedCount: Signal<number>;
   readonly failedCount: Signal<number>;
   readonly loading: Signal<boolean>;
@@ -53,24 +41,15 @@ export interface DownloadSignal {
 
 interface DownloadState {
   readonly files: DownloadItem[];
-  readonly transfers: readonly DownloadTransfer[];
+  readonly transfers: readonly Transfer<DownloadItem>[];
   readonly loading: boolean;
   readonly error: string | null;
-}
-
-interface DownloadTransfer {
-  readonly id: symbol;
-  readonly file: DownloadItem;
-  readonly fraction: number;
-  readonly status: 'pending' | 'downloaded' | 'failed';
 }
 
 /** Create in a component injection context. Loads once for the page's fixed UUID. */
 export function downloadSignal(uuid: string): DownloadSignal {
 
   const api = inject(Api);
-
-  const baseUrl = inject(API_BASE_URL).replace(/\/+$/, '');
 
   const document = inject(DOCUMENT);
 
@@ -83,16 +62,40 @@ export function downloadSignal(uuid: string): DownloadSignal {
     error: null,
   });
 
-  const queuing = computed(() => state().files.some((file) => file.queued));
+  const files = computed(() => state().files);
+
+  const transfers = computed(() => state().transfers);
+
+  const queuing = computed(() => files().some((file) => file.queued));
+
+  const counts = computed(() => {
+
+    let selected = 0;
+    let downloaded = 0;
+    let failed = 0;
+
+    for (const file of files()) {
+      if (file.selected) {
+        selected++;
+        downloaded += Number(file.downloaded);
+        failed += Number(file.error !== null);
+      }
+    }
+
+    return { selected, downloaded, failed };
+  });
 
   const objectUrls = new Map<string, ReturnType<typeof setTimeout>>();
 
   destroyRef.onDestroy(() => {
+
     for (const [url, timer] of objectUrls) {
       clearTimeout(timer);
       URL.revokeObjectURL(url);
     }
+
     objectUrls.clear();
+
     state.update((current) => ({
       ...current,
       files: current.files.map((file) => ({ ...file, queued: false, downloading: false })),
@@ -109,7 +112,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
           ...current,
           files: files.map(({ thumbnailUrl, ...file }) => ({
             ...file,
-            thumbnailSrc: thumbnailUrl ? `${baseUrl}/${thumbnailUrl.replace(/^\/+/, '')}` : null,
+            thumbnailSrc: thumbnailUrl ? api.thumbnailUrl(thumbnailUrl) : null,
             selected: true,
             downloaded: false,
             queued: false,
@@ -118,6 +121,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
           })),
           loading: false,
         })),
+
       error: () =>
         state.update((current) => ({
           ...current,
@@ -126,91 +130,98 @@ export function downloadSignal(uuid: string): DownloadSignal {
         })),
     });
 
-  function updateProgress(transfer: DownloadTransfer, event: HttpDownloadProgressEvent): void {
+  function settleTransfer(transfer: Transfer<DownloadItem>, status: 'complete' | 'failed'): void {
 
-    const fraction = progressFraction(event.loaded, event.total, transfer.file.size);
-
-    state.update((current) => ({
-      ...current,
-      transfers: current.transfers.map((entry) =>
-        entry.id === transfer.id ? { ...entry, fraction } : entry,
-      ),
-    }));
-  }
-
-  function settleTransfer(transfer: DownloadTransfer, status: 'downloaded' | 'failed'): void {
+    transfer.status.set(status);
 
     const filename = transfer.file.encFilename;
+
     const failed = status === 'failed';
+
     const error = failed ? 'Could not download this file. Select Download to try again.' : null;
 
     state.update((current) => {
-      const files = current.files.map((file) =>
-        file.encFilename === filename
-          ? { ...file, downloaded: !failed, queued: false, downloading: false, error }
-          : file,
-      );
 
-      return {
-        ...current,
-        files: failed
-          ? [
-              ...files.filter((file) => file.encFilename === filename),
-              ...files.filter((file) => file.encFilename !== filename),
-            ]
-          : files,
-        transfers: current.transfers.map((entry) =>
-          entry.id === transfer.id ? { ...entry, fraction: failed ? 0 : 1, status } : entry,
-        ),
+      const files = [...current.files];
+
+      const index = files.findIndex((file) => file.encFilename === filename);
+
+      files[index] = {
+        ...files[index],
+        downloaded: !failed,
+        queued: false,
+        downloading: false,
+        error,
       };
+
+      if (failed && index > 0) {
+        files.unshift(...files.splice(index, 1));
+      }
+
+      return { ...current, files };
     });
   }
 
   function saveFile(response: HttpResponse<Blob>, file: DownloadItem): void {
+
     if (response.body === null) {
       throw new Error('The download response has no body.');
     }
 
-    const url = URL.createObjectURL(response.body);
     const link = document.createElement('a');
 
-    link.href = url;
     link.download = attachmentFilename(response.headers.get('Content-Disposition'), file.filename);
     link.hidden = true;
-    document.body.append(link);
+
+    const url = URL.createObjectURL(response.body);
 
     try {
+
+      link.href = url;
+      document.body.append(link);
       link.click();
+
+    } catch (error) {
+
+      URL.revokeObjectURL(url);
+
+      throw error;
+
     } finally {
+
       link.remove();
-      // Give the browser time to consume the Blob before releasing the download URL.
-      objectUrls.set(
-        url,
-        setTimeout(() => {
-          URL.revokeObjectURL(url);
-          objectUrls.delete(url);
-        }, 60_000),
-      );
     }
+
+    // Give the browser time to consume the Blob before releasing the download URL.
+    objectUrls.set(
+      url,
+      setTimeout(() => {
+
+        URL.revokeObjectURL(url);
+
+        objectUrls.delete(url);
+      }, 60_000),
+    );
   }
 
-  function startDownloads(selection: readonly DownloadItem[]): void {
+  function startDownloads(matches: (file: DownloadItem) => boolean): void {
+
     if (destroyRef.destroyed) {
       return;
     }
 
     const current = state();
-    const selected = new Set(selection.map((file) => file.encFilename));
-    // Snapshot the displayed top-to-bottom order before failed rows can move.
-    const transfers = current.files
-        .filter((file) => selected.has(file.encFilename) && file.selected && !file.queued)
-      .map((file): DownloadTransfer => ({ id: Symbol(), file, fraction: 0, status: 'pending' }));
 
-    if (transfers.length === 0) {
+    // Snapshot the displayed top-to-bottom order before failed rows can move.
+    const batch = current.files
+      .filter((file) => file.selected && !file.queued && matches(file))
+      .map((file) => new Transfer(file));
+
+    if (batch.length === 0) {
       return;
     }
 
-    const accepted = new Set(transfers.map((transfer) => transfer.file.encFilename));
+    const accepted = new Set(batch.map((transfer) => transfer.file.encFilename));
 
     // Register the whole selection before any request can finish synchronously.
     state.set({
@@ -223,46 +234,52 @@ export function downloadSignal(uuid: string): DownloadSignal {
       transfers: [
         ...(queuing()
           ? current.transfers.filter(
-                (transfer) =>
-                    transfer.status !== 'failed' || !accepted.has(transfer.file.encFilename),
-            )
+            (transfer) =>
+              transfer.status() !== 'failed' || !accepted.has(transfer.file.encFilename),
+          )
           : []),
-        ...transfers,
+        ...batch,
       ],
     });
 
-    from(transfers).pipe(concatMap(downloadFile), takeUntilDestroyed(destroyRef)).subscribe();
+    from(batch)
+      .pipe(
+        concatMap((transfer, index) =>
+          index === 0
+            ? downloadFile(transfer)
+            : timer(250).pipe(concatMap(() => downloadFile(transfer))),
+        ),
+        takeUntilDestroyed(destroyRef),
+      )
+      .subscribe();
   }
 
-  function downloadFile(transfer: DownloadTransfer): Observable<HttpResponse<Blob>> {
+  function downloadFile(transfer: Transfer<DownloadItem>): Observable<HttpResponse<Blob>> {
 
-    return defer(() => {
-      state.update((current) => ({
-        ...current,
-        files: current.files.map((file) =>
-          file.encFilename === transfer.file.encFilename ? { ...file, downloading: true } : file,
-        ),
-      }));
-      updateProgress(transfer, { type: HttpEventType.DownloadProgress, loaded: 0 });
-      return api.downloadFileEvents(uuid, transfer.file.encFilename);
-    }).pipe(
-      tap((event) => {
-        if (event.type === HttpEventType.DownloadProgress) {
-          updateProgress(transfer, event);
-        }
-      }),
-      first((event): event is HttpResponse<Blob> => event.type === HttpEventType.Response),
-      tap((response) => {
-        saveFile(response, transfer.file);
-        settleTransfer(transfer, 'downloaded');
-      }),
-      retry(1),
-      catchError(() => {
-        settleTransfer(transfer, 'failed');
-        return EMPTY;
-      }),
-      concatWith(timer(250).pipe(ignoreElements())),
-    );
+    state.update((current) => ({
+      ...current,
+      files: current.files.map((file) =>
+        file.encFilename === transfer.file.encFilename ? { ...file, downloading: true } : file,
+      ),
+    }));
+
+    return transfer
+      .request((file) => api.downloadFileEvents(uuid, file.encFilename))
+      .pipe(
+        tap((response) => {
+
+          saveFile(response, transfer.file);
+
+          settleTransfer(transfer, 'complete');
+        }),
+        retry(1),
+        catchError(() => {
+
+          settleTransfer(transfer, 'failed');
+
+          return EMPTY;
+        }),
+      );
   }
 
   function setSelected(file: DownloadItem, selected: boolean): void {
@@ -274,32 +291,36 @@ export function downloadSignal(uuid: string): DownloadSignal {
     state.update((current) => ({
       ...current,
       files: current.files.map((entry) =>
-          entry.encFilename === file.encFilename ? { ...entry, selected } : entry,
+        entry.encFilename === file.encFilename ? { ...entry, selected } : entry,
       ),
     }));
   }
 
   function download(file: DownloadItem): void {
-    startDownloads([file]);
+
+    startDownloads((entry) => entry.encFilename === file.encFilename);
   }
 
   function downloadAll(): void {
+
     if (queuing()) {
       return;
     }
 
-    startDownloads(state().files);
+    startDownloads(() => true);
   }
 
   function retryFailed(): void {
+
     if (queuing()) {
       return;
     }
 
-    startDownloads(state().files.filter((file) => file.error !== null));
+    startDownloads((file) => file.error !== null);
   }
 
   function thumbnailFailed(file: DownloadItem): void {
+
     if (destroyRef.destroyed) {
       return;
     }
@@ -313,17 +334,16 @@ export function downloadSignal(uuid: string): DownloadSignal {
   }
 
   return {
-    files: computed(() => state().files),
-    selectedCount: computed(() => state().files.filter((file) => file.selected).length),
+    files,
+    selectedCount: computed(() => counts().selected),
+    downloadedCount: computed(() => counts().downloaded),
     savedCount: computed(
-      () => state().transfers.filter((transfer) => transfer.status === 'downloaded').length,
+      () => transfers().filter((transfer) => transfer.status() === 'complete').length,
     ),
-    failedCount: computed(
-        () => state().files.filter((file) => file.selected && file.error !== null).length,
-    ),
+    failedCount: computed(() => counts().failed),
     loading: computed(() => state().loading),
     queuing,
-    progress: computed(() => transferProgress(state().transfers)),
+    progress: transferProgress(transfers),
     error: computed(() => state().error),
     setSelected,
     download,
@@ -348,8 +368,10 @@ function attachmentFilename(disposition: string | null, fallback: string): strin
 
   for (const parameter of parameters) {
     const name = parameter[1].toLowerCase();
+
     const value =
       parameter[2] !== undefined ? parameter[2].replace(/\\(.)/g, '$1') : parameter[3].trim();
+
     if (name === 'filename') {
       plain = value;
     } else if (name === 'filename*') {
@@ -359,10 +381,13 @@ function attachmentFilename(disposition: string | null, fallback: string): strin
 
   if (encoded) {
     try {
+
       const filename = decodeURIComponent(encoded);
+
       if (filename) {
         return filename;
       }
+
     } catch {
       // A malformed extended filename can still have a usable plain filename.
     }

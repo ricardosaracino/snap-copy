@@ -2,11 +2,31 @@
 const eslint = require('@eslint/js');
 const angular = require('angular-eslint');
 const tailwind = require('eslint-plugin-better-tailwindcss');
-const {defineConfig, globalIgnores} = require('eslint/config');
+const prettier = require('eslint-plugin-prettier');
+const { defineConfig, globalIgnores } = require('eslint/config');
 const tseslint = require('typescript-eslint');
+const quotedAttributes = require('./scripts/quoted-attributes.cjs');
+
+const testFiles = ['**/*.{spec,test}.*', '**/{test,tests,__tests__}/**'];
 
 module.exports = defineConfig([
-  globalIgnores(['.angular/**', 'coverage/**', 'dist/**', 'out-tsc/**']),
+  globalIgnores(['.angular/**', 'coverage/**', 'dist/**', 'out-tsc/**', 'tmp/**']),
+
+  {
+    files: ['**/*.{ts,js,mjs,cjs}'],
+    ignores: testFiles,
+    plugins: { prettier },
+    rules: { 'prettier/prettier': 'error' },
+  },
+
+  {
+    files: testFiles.map((pattern) => [pattern, '**/*.{js,cjs,mjs}']),
+    extends: [eslint.configs.recommended],
+    languageOptions: {
+      globals: { process: 'readonly', URL: 'readonly' },
+    },
+  },
+
   {
     files: ['**/*.ts', '**/*.html'],
     extends: [tailwind.configs.correctness],
@@ -21,6 +41,7 @@ module.exports = defineConfig([
       'better-tailwindcss/no-unknown-classes': 'off',
     },
   },
+
   {
     files: ['**/*.ts'],
     extends: [
@@ -48,8 +69,11 @@ module.exports = defineConfig([
       ],
     },
   },
+
   {
     files: ['**/*.html'],
     extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
+    plugins: { local: { rules: { 'quoted-attributes': quotedAttributes } } },
+    rules: { 'local/quoted-attributes': 'error' },
   },
 ]);

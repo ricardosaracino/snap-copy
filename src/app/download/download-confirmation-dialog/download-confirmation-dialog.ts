@@ -8,5 +8,6 @@ import { ConfirmDialog } from '@openng/optimus-ui/confirmdialog';
   templateUrl: './download-confirmation-dialog.html',
 })
 export class DownloadConfirmationDialog {
+
   readonly hidden = output<void>();
 }

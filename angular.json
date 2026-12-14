@@ -104,8 +104,9 @@
           "builder": "@angular-eslint/builder:lint",
           "options": {
             "lintFilePatterns": [
-              "src/**/*.ts",
-              "src/**/*.html"
+              "src/**/*.{ts,html}",
+              "scripts/**/*.{js,cjs,mjs}",
+              "eslint.config.js"
             ]
           }
         }

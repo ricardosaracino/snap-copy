@@ -9,8 +9,11 @@ import { QRCodeComponent } from 'angularx-qrcode';
   templateUrl: './share-dialog.html',
 })
 export class ShareDialog {
+
   readonly uuid = input.required<string>();
+
   readonly visible = model(false);
+
   readonly hidden = output<void>();
 
   private readonly document = inject(DOCUMENT);

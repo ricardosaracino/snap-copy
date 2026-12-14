@@ -9,6 +9,7 @@ export interface UploadFileResponse {
 export interface FileListItem {
   encFilename: EncodedFilename;
   filename: string;
+
   /** Current original file size in bytes, including zero for an empty file. */
   size: number;
   thumbnailUrl: string | null;
@@ -22,6 +23,7 @@ export interface SendSupportEmailRequest {
   /** The user's reply address; the server controls the sender and recipient. */
   from: string;
   subject: string;
+
   /** Raw text, including its original whitespace and line breaks. */
   body: string;
 }

@@ -10,6 +10,8 @@ import { PrivacyPolicyContent } from '../privacy-policy/privacy-policy-content/p
   templateUrl: './privacy-statement.html',
 })
 export class PrivacyStatement {
+
   readonly visible = model(false);
+
   readonly hidden = output<void>();
 }

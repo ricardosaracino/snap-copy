@@ -12,8 +12,10 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withXhr()),
     provideClientHydration(),
+
     provideRouter(routes),
     { provide: TitleStrategy, useExisting: PageSeoStrategy },
+
     provideOptimus({
       theme: {
         preset: appTheme,

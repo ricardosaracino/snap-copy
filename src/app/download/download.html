@@ -37,8 +37,9 @@
   </header>
 
   <p-card class="rounded-lg border border-surface-700">
-    <p-dataview [value]="downloads.files()">
-      <ng-template #emptymessage>
+    @let files = downloads.files();
+    @if (files.length === 0) {
+      <div class="p-4">
         @if (downloads.loading()) {
           <p class="m-0 text-muted-color" role="status">Loading files…</p>
         } @else if (downloads.error(); as error) {
@@ -49,137 +50,131 @@
             them again and share a new link.
           </p>
         }
-      </ng-template>
+      </div>
+    } @else {
+      <div class="flex flex-wrap items-center justify-end gap-2 p-4">
+        @if (downloads.failedCount() > 0) {
+          <p-button
+            (onClick)="startDownloadBatch(true)"
+            [disabled]="downloads.queuing()"
+            [outlined]="true"
+            ariaLabel="Retry failed files"
+            class="shrink-0"
+            icon="pi pi-refresh"
+            label="Retry {{ downloads.failedCount() }} {{
+              downloads.failedCount() === 1 ? 'File' : 'Files'
+            }}"
+          />
+        }
+        <p-button
+          #downloadAllButton
+          (onClick)="onDownloadAll()"
+          [disabled]="downloads.queuing() || downloads.selectedCount() === 0"
+          [loading]="downloads.queuing()"
+          [pt]="{ root: { 'aria-haspopup': hasDownloadedAll() ? 'dialog' : null } }"
+          ariaLabel="Download selected files"
+          class="shrink-0"
+          icon="pi pi-download"
+          label="Download"
+        />
+      </div>
 
-      <ng-template #list let-files>
-        @if (files.length > 0) {
-          <div class="flex flex-wrap items-center justify-between gap-4 p-4">
-            <div class="ms-auto flex flex-wrap items-center justify-end gap-2">
-              @if (downloads.failedCount() > 0) {
-                <p-button
-                  (onClick)="startDownloadBatch(true)"
+      <div class="px-4 pb-4">
+        <p-message
+          [closable]="false"
+          [severity]="downloads.failedCount() > 0 ? 'error' : 'success'"
+          aria-atomic="true"
+          aria-live="polite"
+          class="w-full"
+          role="status"
+        >
+          {{ downloads.downloadedCount() }} of {{ downloads.selectedCount() }}
+          {{ downloads.selectedCount() === 1 ? 'file' : 'files' }} downloaded ·
+          {{ downloads.failedCount() }} failed
+          @if (downloads.selectedCount() < files.length) {
+            · {{ files.length - downloads.selectedCount() }} ignored
+          }
+        </p-message>
+      </div>
+
+      <app-download-confirmation-dialog
+        (hidden)="downloadAllButton.el.nativeElement.querySelector('button')?.focus()"
+      />
+
+      <ul aria-label="Downloadable files" class="m-0 list-none divide-y divide-surface-700 p-0">
+        @for (file of files; track file.encFilename) {
+          <li
+            [attr.aria-busy]="file.downloading"
+            class="flex flex-col gap-4 p-4 sm:flex-row sm:items-center"
+          >
+            <div class="flex min-w-0 flex-1 items-center gap-4">
+              <div
+                class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-800"
+              >
+                @if (file.thumbnailSrc) {
+                  <img
+                    (error)="downloads.thumbnailFailed(file)"
+                    [src]="file.thumbnailSrc"
+                    alt=""
+                    class="size-full object-contain"
+                    decoding="async"
+                    height="64"
+                    loading="lazy"
+                    width="64"
+                  />
+                } @else {
+                  <i aria-hidden="true" class="pi pi-file text-2xl text-muted-color"></i>
+                }
+              </div>
+              <div class="min-w-0 flex-1">
+                <p class="m-0 font-medium wrap-anywhere">{{ file.filename }}</p>
+                <p class="mt-1 text-sm text-muted-color">{{ file.size | fileSize }}</p>
+                @if (file.selected && file.error) {
+                  <p class="mt-1 text-sm text-red-400" role="alert">{{ file.error }}</p>
+                }
+              </div>
+            </div>
+
+            <div class="flex shrink-0 items-center gap-4 self-end sm:self-auto">
+              <div class="flex w-28 justify-end">
+                @if (!file.selected) {
+                  <p-badge severity="secondary" value="Ignored"/>
+                } @else {
+                  <p-badge
+                    [severity]="file.error ? 'danger' : file.downloaded ? 'success' : 'warn'"
+                    [value]="file.error ? 'Failed' : file.downloaded ? 'Completed' : 'Pending'"
+                  />
+                }
+              </div>
+              <label class="relative flex size-10 shrink-0 items-center justify-center">
+                <input
+                  #selection
+                  (change)="downloads.setSelected(file, selection.checked)"
+                  [attr.aria-label]="'Include ' + file.filename + ' in downloads'"
+                  [checked]="file.selected"
                   [disabled]="downloads.queuing()"
-                  [outlined]="true"
-                  ariaLabel="Retry failed files"
-                  class="shrink-0"
-                  icon="pi pi-refresh"
-                  label="Retry {{ downloads.failedCount() }} Files"
+                  class="peer size-5 cursor-pointer appearance-none rounded-full border-2 border-primary bg-transparent transition-colors checked:bg-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                  type="checkbox"
                 />
-              }
+                <i
+                  aria-hidden="true"
+                  class="pi pi-check pointer-events-none absolute hidden text-sm text-primary-contrast peer-checked:block peer-disabled:opacity-50"
+                ></i>
+              </label>
               <p-button
-                #downloadAllButton
-                (onClick)="onDownloadAll()"
-                [disabled]="downloads.queuing() || downloads.selectedCount() === 0"
-                [loading]="downloads.queuing()"
-                [pt]="{ root: { 'aria-haspopup': 'dialog' } }"
-                ariaLabel="Download selected files"
+                (onClick)="downloads.download(file)"
+                [ariaLabel]="'Download ' + file.filename"
+                [disabled]="downloads.queuing() || !file.selected"
+                [loading]="file.downloading"
+                [rounded]="true"
+                [text]="true"
                 class="shrink-0"
                 icon="pi pi-download"
-                label="Download"
               />
             </div>
-          </div>
-
-          <div class="px-4 pb-4">
-            <p-message
-              [closable]="false"
-              [severity]="downloads.failedCount() > 0 ? 'error' : 'success'"
-              aria-atomic="true"
-              aria-live="polite"
-              class="w-full"
-              role="status"
-            >
-              {{ downloadedCount() }} of {{ downloads.selectedCount() }}
-              {{ downloads.selectedCount() === 1 ? 'file' : 'files' }} saved ·
-              {{ downloads.failedCount() }} failed
-              @if (downloads.selectedCount() < files.length) {
-                · {{ files.length - downloads.selectedCount() }} ignored
-              }
-            </p-message>
-          </div>
-
-          <app-download-confirmation-dialog
-            (hidden)="downloadAllButton.el.nativeElement.querySelector('button')?.focus()"
-          />
-
-          <ul aria-label="Downloadable files" class="m-0 list-none divide-y divide-surface-700 p-0">
-            @for (file of files; track file.encFilename) {
-              <li
-                [attr.aria-busy]="file.downloading"
-                class="flex flex-col gap-4 p-4 sm:flex-row sm:items-center"
-              >
-
-
-                <div class="flex min-w-0 flex-1 items-center gap-4">
-                  <div
-                    class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-800"
-                  >
-                    @if (file.thumbnailSrc) {
-                      <img
-                        (error)="downloads.thumbnailFailed(file)"
-                        [src]="file.thumbnailSrc"
-                        alt=""
-                        class="size-full object-contain"
-                        decoding="async"
-                        height="64"
-                        loading="lazy"
-                        width="64"
-                      />
-                    } @else {
-                      <i aria-hidden="true" class="pi pi-file text-2xl text-muted-color"></i>
-                    }
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <p class="m-0 font-medium wrap-anywhere">{{ file.filename }}</p>
-                    <p class="mt-1 text-sm text-muted-color">{{ formatSize(file.size) }}</p>
-                    @if (file.selected && file.error) {
-                      <p class="mt-1 text-sm text-red-400" role="alert">{{ file.error }}</p>
-                    }
-                  </div>
-                </div>
-
-                <div class="flex shrink-0 items-center gap-4 self-end sm:self-auto">
-                  <div class="flex w-28 justify-end">
-                    @if (!file.selected) {
-                      <p-badge severity="secondary" value="Ignored"/>
-                    } @else {
-                      <p-badge
-                        [severity]="file.error ? 'danger' : file.downloaded ? 'success' : 'warn'"
-                        [value]="file.error ? 'Failed' : file.downloaded ? 'Completed' : 'Pending'"
-                      />
-                    }
-                  </div>
-                  <label class="relative flex size-10 shrink-0 items-center justify-center">
-                    <input
-                      #selection
-                      (change)="downloads.setSelected(file, selection.checked)"
-                      [attr.aria-label]="'Include ' + file.filename + ' in downloads'"
-                      [checked]="file.selected"
-                      [disabled]="downloads.queuing()"
-                      class="peer size-5 cursor-pointer appearance-none rounded-full border-2 border-primary bg-transparent transition-colors checked:bg-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-                      type="checkbox"
-                    />
-                    <i
-                      aria-hidden="true"
-                      class="pi pi-check pointer-events-none absolute hidden text-sm text-primary-contrast peer-checked:block peer-disabled:opacity-50"
-                    ></i>
-                  </label>
-                  <p-button
-                    (onClick)="downloads.download(file)"
-                    [ariaLabel]="'Download ' + file.filename"
-                    [disabled]="downloads.queuing() || !file.selected"
-                    [loading]="file.downloading"
-                    [rounded]="true"
-                    [text]="true"
-                    class="shrink-0"
-                    icon="pi pi-download"
-                  />
-                </div>
-              </li>
-            }
-          </ul>
+          </li>
         }
-      </ng-template>
-    </p-dataview>
+      </ul>
+    }
   </p-card>
 </section>

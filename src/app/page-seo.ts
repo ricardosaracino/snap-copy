@@ -12,7 +12,9 @@ export interface PageSeo {
 export class PageSeoStrategy extends TitleStrategy {
 
   private readonly document = inject(DOCUMENT);
+
   private readonly meta = inject(Meta);
+
   private readonly title = inject(Title);
 
   override updateTitle(snapshot: RouterStateSnapshot): void {
@@ -26,14 +28,17 @@ export class PageSeoStrategy extends TitleStrategy {
     }
 
     const seo: PageSeo | undefined = route.data['seo'];
+
     const title = this.buildTitle(snapshot) ?? 'SnapCopy';
 
     this.title.setTitle(title);
 
     this.meta.updateTag({ name: 'robots', content: seo?.robots ?? 'noindex, nofollow' });
     this.meta.updateTag({ name: 'description', content: seo?.description ?? '' });
+
     this.meta.updateTag({ property: 'og:title', content: title });
     this.meta.updateTag({ property: 'og:description', content: seo?.description ?? '' });
+
     this.meta.updateTag({ name: 'twitter:title', content: title });
     this.meta.updateTag({ name: 'twitter:description', content: seo?.description ?? '' });
 
@@ -41,11 +46,14 @@ export class PageSeoStrategy extends TitleStrategy {
 
     if (seo?.canonical) {
       const link = canonical ?? this.document.createElement('link');
+
       link.rel = 'canonical';
       link.href = seo.canonical;
+
       if (!link.parentNode) {
         this.document.head.appendChild(link);
       }
+
       this.meta.updateTag({ property: 'og:url', content: seo.canonical });
     } else {
       canonical?.remove();

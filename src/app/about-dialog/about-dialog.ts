@@ -11,12 +11,17 @@ import { version } from '../../../package.json';
   templateUrl: './about-dialog.html',
 })
 export class AboutDialog {
+
   readonly year = input.required<number>();
+
   readonly visible = model(false);
+
   readonly hidden = output<void>();
 
   protected readonly buildTimestamp = __SNAP_COPY_BUILD_TIMESTAMP__;
+
   protected readonly version = version;
+
   protected readonly technologyGroups = [
     {
       id: 'frontend',
@@ -29,6 +34,7 @@ export class AboutDialog {
         'RxJS',
       ],
     },
+
     {
       id: 'interface',
       title: 'Interface',
@@ -41,11 +47,13 @@ export class AboutDialog {
         'Open Sans',
       ],
     },
+
     {
       id: 'libraries',
       title: 'Supporting libraries',
       technologies: ['angularx-qrcode', 'uuid', 'no-sleep-app'],
     },
+
     {
       id: 'backend',
       title: 'Backend',
@@ -57,11 +65,13 @@ export class AboutDialog {
         'Sharp',
       ],
     },
+
     {
       id: 'infrastructure',
       title: 'Infrastructure',
       technologies: ['Cloudflare', 'DigitalOcean', 'Nginx', 'Mailtrap'],
     },
+
     {
       id: 'development',
       title: 'Development and testing',

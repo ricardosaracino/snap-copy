@@ -1,6 +1,8 @@
 # Snap Copy UI
 
-**[Live Snap Copy Demo](https://snapcopy.cc/)**
+**[Open Snap Copy](https://snapcopy.cc/)** · [Setup](#getting-started) ·
+[Checks](#commands-and-checks) · [File transfers](#application-behavior) ·
+[API configuration](#api-configuration) · [Deployment](#build-and-deployment)
 
 Snap Copy lets you share files between devices with a download link or QR code. Choose your files
 or drop them onto the page. Once a file uploads successfully, open **Share** and scan the code
@@ -8,19 +10,23 @@ or open the link on another device. You don't need an account. Anyone with the s
 access the files while they're available.
 
 This is the Angular 22 frontend, built with TypeScript 6, RxJS, Tailwind CSS 4, SCSS, and Optimus UI.
-The separate `snap-copy-api` project handles storage, image previews, support email, and cleanup.
-Its default cleanup window is about an hour.
+The separate [Snap Copy API](https://github.com/ricardosaracino/snap-copy-api) handles storage,
+previews, support email, and cleanup. Its default cleanup window is about an hour.
+
+The footer links to the [Android APK](https://github.com/ricardosaracino/snapcopy-android/tree/main/releases/latest/download)
+and the [Windows x64 installer](https://github.com/ricardosaracino/snapcopy-explorer/tree/main/releases/latest/download).
+The Windows release folder also contains installation instructions and a ZIP with the required runtimes.
 
 ## Getting started
 
-You'll need:
+Check your local tool versions with `node --version` and `npm --version`.
 
-- A Node.js version supported by the Angular packages in the lockfile:
-  `^22.22.3 || ^24.15.0 || >=26.0.0`.
-- npm 11.16.0, as specified by `packageManager` in [package.json](package.json).
-- The separate API running at `http://localhost:3000`; follow that project's setup instructions.
+- Use a Node.js version that matches `^22.22.3 || ^24.15.0 || >=26.0.0`.
+- Use npm 11.16.0, as specified by `packageManager` in [package.json](package.json).
+- To upload, download, or send support messages locally, run the API at `http://localhost:3000`.
+  Builds and automated tests can run without a live API.
 
-From the repository root, install the locked dependencies and start the frontend:
+Install the locked dependencies and start the frontend from the repository root.
 
 ```bash
 npm ci
@@ -69,10 +75,19 @@ These commands use the tools installed in the project.
 | Format the project                               | `npm run format`            |
 | Check project formatting                         | `npm run format:check`      |
 
+Before submitting an application change, run the following checks from the repository root.
+
+```bash
+npm test -- --watch=false
+npm run test:config
+npm run lint
+npm run format:check
+npm run build
+```
+
 `npm start`, `npm run build`, and `npm run watch` embed their startup time in the application.
 About displays it beneath the version in UTC as `Built yyyyMMddHHmm`, for example,
-`Built 202612091430`. The footer displays the same value after `Build`. The timestamp stays fixed
-when you reopen About or reload the page.
+`Built 202612091430`. The timestamp stays fixed when you reopen About or reload the page.
 Development serve/watch rebuilds retain the same timestamp until the process is restarted.
 Direct Angular CLI commands and unit tests omit the timestamp by default.
 
@@ -93,29 +108,33 @@ To generate a component with the local CLI, run
 
 ### Upload and share
 
-- Uploads start as soon as you choose or drop files. The UI accepts files up to 100,000,000 bytes
-  each. All selections join the same queue and upload one at a time. Larger files contribute more
-  to the overall progress percentage.
-- The app skips filenames that are already queued or uploaded in the current session. If an upload
-  fails, it retries once automatically. If any uploads still fail, use **Retry** to try them again.
+- Choose or drop files up to 100,000,000 bytes each. Uploads start automatically and run one
+  file at a time. New selections appear at the top of the list and join the end of the queue.
+  Within a selection, files keep the order supplied by the picker or drop.
+- The app keeps the first valid file for each exact filename, including failed files. A failed
+  upload gets one automatic retry. **Retry** queues the remaining failures in their original
+  order after pending uploads. To replace a file with another of the same name, remove it first.
 - **Share** becomes available once at least one file uploads successfully. It shows an SVG QR code
   and a download link for the current group.
-- Removing a completed upload deletes it from the API. You can't remove files while an upload or
-  deletion is in progress.
+- Removing a completed upload asks the API to delete it. An already missing file counts as removed.
+  Other errors restore the row and its preview so you can try again. You can't remove files while
+  an upload or deletion is in progress.
 - Each new instance of the upload page creates a new group identifier. Reloading starts a new
   session, so previous uploads won't appear in the UI. Closing the page doesn't delete files from
   the server. Links you've already shared keep working until the files expire or are removed.
 
-[uploadSignal](src/app/upload/upload-signal.ts) manages the queue and tracks transfers.
+[uploadSignal](src/app/upload/upload-signal.ts) manages the queue. The
+[upload page](src/app/upload/upload.ts) keeps row order stable across retries and releases
+temporary image URLs when previews change, files are removed, or you leave the page.
 
 ### Download
 
-The download page loads the group's file list once and starts with the files in the order the API
-returns them. It shows filenames, sizes, and image thumbnails where available. If the list is empty,
-the page explains that the files may have expired or been removed. If it can't load the list,
-it asks you to reload.
+The download page loads the group's file list once. It shows filenames, sizes, and available
+thumbnails in the order the API returns them. Reload the page to see later uploads. An empty
+list can mean the files expired or were removed. If the list fails to load, the page prompts
+you to reload.
 
-- Each file starts checked. Use the circular checkbox at the top right of its preview to exclude it.
+- Each file starts checked. Use the circular checkbox beside its download button to exclude it.
   Unchecked files show **Ignored** and are skipped by individual downloads, batches, and retries.
   Check the file again to include it. Selection is disabled while transfers are in progress.
 - You can download checked files individually or as a batch. When a batch starts, it takes a snapshot
@@ -124,13 +143,13 @@ it asks you to reload.
 - Each file gets one automatic retry. If both attempts fail, its row moves to the top and the
   batch carries on with the remaining files. **Retry failed files** starts a batch with only the
   checked files that failed.
-- Larger files contribute more to the progress percentage, which reaches 100% only if every
-  transfer in that run succeeds. Ignored files are excluded from progress and download counts.
+- The status above the list counts completed downloads among the checked files, including
+  earlier downloads on this page. The completion notification counts the batch that just ended.
+  Ignored files are excluded from progress and download counts.
   Download controls are disabled while transfers are in progress, or when no files are checked.
-- The first full batch starts immediately. If you start another full batch, the app asks you to
-  confirm how many checked files will download. When a batch finishes, including a retry batch,
-  it shows how many files were saved and how many failed. A file counts as saved once it's been
-  handed to the browser's download mechanism.
+- The first batch starts immediately. For later batches, **Download** asks you to confirm the
+  number of checked files. A file counts as downloaded when the browser receives the save request.
+  If only one file appears, check the browser's permission for multiple downloads.
 - During bulk downloads, the app tries to keep the device awake using Wake Lock when available,
   or a video fallback otherwise. This isn't guaranteed to work, but downloads continue if the
   request is refused. The app releases sleep prevention when the batch ends or the page is destroyed.
@@ -138,6 +157,14 @@ it asks you to reload.
 [downloadSignal](src/app/download/download-signal.ts) manages transfers and saves Blob responses,
 using the attachment name from `Content-Disposition` when available and the listed filename
 otherwise. If a thumbnail fails to load, the page shows a file icon instead.
+
+### Transfer progress
+
+Both queues use [transfer-progress.ts](src/app/transfer-progress.ts). File sizes determine how
+much each file contributes to the progress bar. Empty files have a weight of one byte. Retries
+reset only the affected file, and progress stays below 100% until every transfer in the run
+succeeds. The app recalculates the weights when the queue or a file's status changes. Individual
+progress events update only the active transfers.
 
 ### Support
 
@@ -199,6 +226,7 @@ example below allows same-origin API connections.
 |-----------------------------------------|-------------------------------------------------------------------------------------------------------|
 | `uploadFileEvents(uuid, file)`          | `Observable<HttpEvent<UploadFileResponse>>` with upload progress and the final response               |
 | `listFiles(uuid)`                       | `Observable<ListFilesResponse>` with file metadata, or an empty `files` array                         |
+| `thumbnailUrl(path)`                    | A browser URL built from the API base and an already encoded thumbnail path                           |
 | `downloadFileEvents(uuid, encFilename)` | `Observable<HttpEvent<Blob>>` with download progress and the final response                           |
 | `deleteFile(uuid, encFilename)`         | `Observable<void>` emitting `undefined` after successful deletion                                     |
 | `sendSupportEmail(request)`             | `Observable<SendSupportEmailResponse>` containing `{ sent: true }` after Mailtrap accepts the message |
@@ -245,7 +273,10 @@ backend configuration.
 The app starts in [src/main.ts](src/main.ts) in the browser and uses
 [src/main.server.ts](src/main.server.ts) as the server entrypoint during builds. Standalone features
 live under `src/app/`, with shared providers in [app.config.ts](src/app/app.config.ts) and lazy
-feature routes in [app.routes.ts](src/app/app.routes.ts).
+feature routes in [app.routes.ts](src/app/app.routes.ts). The About, Privacy Policy, and Support
+dialogs are part of the application shell. Opening them keeps the current route and transfers
+intact. The upload page includes its Share dialog and the download page includes its confirmation
+dialog. Opening a dialog requires no additional JavaScript download.
 
 Tailwind CSS 4 and the Optimus Tailwind extension are loaded through
 [src/tailwind.css](src/tailwind.css) and processed by the PostCSS plugin in

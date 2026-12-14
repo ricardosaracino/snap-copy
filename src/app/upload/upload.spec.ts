@@ -17,7 +17,7 @@ describe('Upload', () => {
   const successToast = (count: number) => ({
     severity: 'success',
     summary: 'Upload complete',
-    detail: `${count} files uploaded.`,
+    detail: `${count} ${count === 1 ? 'file' : 'files'} uploaded.`,
   });
   const failureToast = {
     severity: 'error',
@@ -506,6 +506,52 @@ describe('Upload', () => {
     expect(fileRow(image.name).querySelector('button')?.disabled).toBe(false);
     expect(fileRow(document.name).querySelector('button')?.disabled).toBe(false);
     expect(createObjectUrl).toHaveBeenCalledOnce();
+  });
+
+  it('releases duplicate, replaced, removed and remaining previews without regenerating them on upload', async () => {
+    let nextUrl = 0;
+    const create = vi.fn(() => `blob:preview-${++nextUrl}`);
+    const revoke = vi.fn<(url: string) => void>();
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static override createObjectURL = create;
+        static override revokeObjectURL = revoke;
+      },
+    );
+
+    const image = (name: string, contents = 'image') =>
+      new File([contents], name, { type: 'image/png' });
+    const first = image('a.png');
+    const second = image('b.png');
+    const third = image('c.png');
+    select(first, image(first.name, 'duplicate'));
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:preview-2');
+
+    select(second, third);
+    expect(revoke).toHaveBeenNthCalledWith(2, 'blob:preview-1');
+    succeed(first);
+    failUpload(second.name);
+    succeed(third);
+    await fixture.whenStable();
+    expect(create).toHaveBeenCalledTimes(5);
+    expect(fileRow(first.name).querySelector('img')?.src).toBe('blob:preview-3');
+
+    fileRow(second.name).querySelector('button')!.click();
+    await fixture.whenStable();
+    expect(revoke).toHaveBeenNthCalledWith(3, 'blob:preview-4');
+    fileRow(first.name).querySelector('button')!.click();
+    http.expectOne(`/api/upload/${uuid}/YS5wbmc`).error(new ProgressEvent('error'));
+    await fixture.whenStable();
+    expect(revoke).toHaveBeenCalledTimes(3);
+    expect(fileRow(first.name).querySelector('img')?.src).toBe('blob:preview-3');
+
+    fileRow(first.name).querySelector('button')!.click();
+    http.expectOne(`/api/upload/${uuid}/YS5wbmc`).flush(null);
+    expect(revoke).toHaveBeenNthCalledWith(4, 'blob:preview-3');
+    fixture.destroy();
+    expect(revoke).toHaveBeenNthCalledWith(5, 'blob:preview-5');
+    expect(revoke).toHaveBeenCalledTimes(5);
   });
 
   it('counts successful uploads across overlapping selections and resets for the next run', async () => {

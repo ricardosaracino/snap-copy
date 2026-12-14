@@ -15,18 +15,6 @@ describe('App', () => {
   beforeEach(async () => {
     vi.spyOn(window, 'open').mockReturnValue(null);
 
-    // jsdom does not implement the viewport API used by the Optimus Menubar.
-    vi.stubGlobal('matchMedia', (query: string): MediaQueryList => ({
-      matches: false,
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(() => true),
-    }));
-
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [...appConfig.providers, provideHttpClientTesting()],
@@ -46,7 +34,6 @@ describe('App', () => {
     } finally {
       fixture.destroy();
       vi.restoreAllMocks();
-      vi.unstubAllGlobals();
     }
   });
 
@@ -183,15 +170,15 @@ describe('App', () => {
     );
 
     expect(links.map((link) => link.href)).toEqual([
-      'https://github.com/ricardosaracino/snapcopy-android/releases/latest/snapcopy.apk',
-      'https://github.com/ricardosaracino/snapcopy-explorer/releases/latest/SnapCopyExplorer-x64.msix',
       'https://github.com/ricardosaracino',
       'https://www.linkedin.com/in/ricardo-saracino/',
       'https://www.facebook.com/profile.php?id=100025263383397',
       'https://x.com/ricardosaracino',
+      'https://github.com/ricardosaracino/snapcopy-android/raw/refs/heads/main/releases/latest/download/snapcopy.apk',
+      'https://github.com/ricardosaracino/snapcopy-explorer/raw/refs/heads/main/releases/latest/download/SnapCopyExplorer-x64.msix',
     ]);
-    expect(links[0].getAttribute('aria-label')).toBe('Download for Android (opens in a new tab)');
-    expect(links[1].getAttribute('aria-label')).toBe('Download for Windows (opens in a new tab)');
+    expect(links[4].getAttribute('aria-label')).toBe('Download for Android (opens in a new tab)');
+    expect(links[5].getAttribute('aria-label')).toBe('Download for Windows (opens in a new tab)');
     for (const link of links) {
       expect(link.getAttribute('aria-label')).toContain('opens in a new tab');
       expect(link.target).toBe('_blank');
@@ -211,6 +198,9 @@ describe('App', () => {
     expect(aboutDialog()).toBeNull();
     expect(privacyDialog()).toBeNull();
     expect(supportDialog()).toBeNull();
+    expect(
+      element.querySelectorAll('app-about-dialog, app-privacy-statement, app-support-dialog'),
+    ).toHaveLength(3);
   });
 
   it('opens the controlled menu with About, Privacy Policy, and Support actions', async () => {
@@ -218,6 +208,7 @@ describe('App', () => {
 
     expect(optionsButton().getAttribute('aria-expanded')).toBe('true');
     expect(optionsButton().getAttribute('aria-controls')).toBe(menu.id);
+    expect(document.querySelectorAll('#header-options')).toHaveLength(1);
     expect(
       Array.from(menu.querySelectorAll('[role="menuitem"]'), (item) =>
         item.getAttribute('aria-label'),

@@ -387,7 +387,7 @@ describe('uploadSignal', () => {
     expect(unexpectedError).not.toHaveBeenCalled();
   });
 
-  it.each(['empty body', 'no response', 'thrown error'] as const)(
+  it.each(['empty body', 'empty token', 'no response', 'thrown error'] as const)(
     'continues uploading after an invalid response or request error (%s)',
     (failure) => {
       const uploadFile = vi.spyOn(TestBed.inject(Api), 'uploadFileEvents');
@@ -395,6 +395,9 @@ describe('uploadSignal', () => {
         uploadFile.mockImplementationOnce(() => {
           if (failure === 'thrown error') {
             throw new Error('Could not start the upload.');
+          }
+          if (failure === 'empty token') {
+            return of(new HttpResponse({ body: { encFilename: '', filename: first.name } }));
           }
           return failure === 'no response'
             ? EMPTY

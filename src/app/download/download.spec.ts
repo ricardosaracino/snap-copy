@@ -188,13 +188,11 @@ describe('Download', () => {
     return vi.mocked(NoSleepApp).mock.results[index].value;
   }
 
-  it('announces loading and renders DataView rows with previews, names, and labeled downloads', async () => {
+  it('announces loading and renders a list with previews, names, and labeled downloads', async () => {
     const card = element.querySelector('p-card');
-    const dataView = element.querySelector('p-card p-dataview');
-    const emptyMessage = dataView?.querySelector('.p-dataview-empty-message');
     expect(card).not.toBeNull();
-    expect(dataView).not.toBeNull();
-    expect(emptyMessage?.querySelector('[role="status"]')?.textContent).toContain('Loading files');
+    expect(card?.querySelector('[role="status"]')?.textContent).toContain('Loading files');
+    expect(card?.querySelector('ul')).toBeNull();
     expect(element.querySelectorAll('[role="status"]')).toHaveLength(1);
     expect(statusMessage()).toBeNull();
     expect(element.querySelector('[role="alert"]')).toBeNull();
@@ -211,8 +209,8 @@ describe('Download', () => {
 
     expect(element.querySelector('[role="progressbar"]')).toBeNull();
     expect(element.querySelector('p-card')).toBe(card);
-    expect(element.querySelector('p-card p-dataview')).toBe(dataView);
-    expect(element.querySelector('.p-dataview-empty-message')).toBeNull();
+    expect(card?.querySelector('ul[aria-label="Downloadable files"]')).not.toBeNull();
+    expect(card?.textContent).not.toContain('Loading files');
     expectStatus('0 of 2 files downloaded · 0 failed');
     const status = statusMessage()!;
     expect(status.classList.contains('p-message-success')).toBe(true);
@@ -303,6 +301,7 @@ describe('Download', () => {
 
   it('downloads only checked files and confirms the selected count for repeat batches', async () => {
     await showFiles();
+    expect(downloadAllButton().hasAttribute('aria-haspopup')).toBe(false);
     selectionCheckbox(report.filename).click();
     await fixture.whenStable();
     downloadAllButton().click();
@@ -322,6 +321,7 @@ describe('Download', () => {
     expectCompletionToast(1, 0);
     expect(selectionCheckbox(photo.filename).disabled).toBe(false);
     expect(selectionCheckbox(report.filename).disabled).toBe(false);
+    expect(downloadAllButton().getAttribute('aria-haspopup')).toBe('dialog');
     downloadAllButton().click();
     await fixture.whenStable();
     expect(confirmationDialog().textContent).toContain('Download selected files again?');
@@ -375,7 +375,7 @@ describe('Download', () => {
     await fixture.whenStable();
     expectBadge(photo.filename, 'Failed', 'danger');
     expectStatus('1 of 2 files downloaded · 1 failed', 'error');
-    expect(retryButton()?.textContent?.trim()).toBe('Retry 1 Files');
+    expect(retryButton()?.textContent?.trim()).toBe('Retry 1 File');
     retryButton()!.click();
     http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['photo']));
     await fixture.whenStable();
@@ -398,15 +398,12 @@ describe('Download', () => {
   });
 
   it('shows an empty state for a group without files', async () => {
-    const dataView = element.querySelector('p-card p-dataview');
-    expect(dataView).not.toBeNull();
+    const card = element.querySelector('p-card');
     await showFiles([]);
 
-    expect(element.querySelector('p-card p-dataview')).toBe(dataView);
-    const emptyMessage = dataView?.querySelector('.p-dataview-empty-message');
-    expect(
-      emptyMessage?.querySelector('[role="status"]')?.textContent?.replace(/\s+/g, ' ').trim(),
-    ).toBe(
+    expect(element.querySelector('p-card')).toBe(card);
+    expect(card?.querySelector('ul')).toBeNull();
+    expect(card?.querySelector('[role="status"]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
       'No files to download. They may have expired or been removed. Ask the sender to upload them again and share a new link.',
     );
     expect(element.querySelectorAll('[role="status"]')).toHaveLength(1);
@@ -420,16 +417,13 @@ describe('Download', () => {
   });
 
   it('shows a loading error with instructions to reload, without retrying automatically', async () => {
-    const dataView = element.querySelector('p-card p-dataview');
-    expect(dataView).not.toBeNull();
+    const card = element.querySelector('p-card');
     http.expectOne(listUrl).flush({}, { status: 500, statusText: 'Server Error' });
     await fixture.whenStable();
 
-    expect(element.querySelector('p-card p-dataview')).toBe(dataView);
-    const emptyMessage = dataView?.querySelector('.p-dataview-empty-message');
-    expect(emptyMessage?.querySelector('[role="alert"]')?.textContent).toContain(
-      'Reload this page',
-    );
+    expect(element.querySelector('p-card')).toBe(card);
+    expect(card?.querySelector('ul')).toBeNull();
+    expect(card?.querySelector('[role="alert"]')?.textContent).toContain('Reload this page');
     expect(element.querySelectorAll('[role="alert"]')).toHaveLength(1);
     expect(element.querySelector('[role="status"]')).toBeNull();
     expect(element.querySelector('[role="progressbar"]')).toBeNull();
@@ -663,7 +657,7 @@ describe('Download', () => {
     http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
     fixture.detectChanges();
 
-    expect(retryButton()?.textContent?.trim()).toBe('Retry 1 Files');
+    expect(retryButton()?.textContent?.trim()).toBe('Retry 1 File');
     expect(retryButton()?.hasAttribute('aria-haspopup')).toBe(false);
     expectStatus('0 of 3 files downloaded · 1 failed', 'error');
     expect(retryButton()?.disabled).toBe(true);

@@ -14,7 +14,9 @@ import { emailSignal } from '../email/email-signal';
   templateUrl: './support-dialog.html',
 })
 export class SupportDialog {
+
   readonly visible = model(false);
+
   readonly hidden = output<void>();
 
   protected readonly supportMail = emailSignal();
@@ -28,6 +30,7 @@ export class SupportDialog {
   private readonly messages = inject(MessageService);
 
   protected async onSupportSubmit(element: HTMLFormElement): Promise<void> {
+
     if (this.supportMail.sending()) {
       return;
     }
@@ -36,6 +39,7 @@ export class SupportDialog {
 
     if (this.supportForm.invalid) {
       element.querySelector<HTMLElement>('[name].ng-invalid')?.focus();
+
       return;
     }
 
@@ -44,6 +48,7 @@ export class SupportDialog {
     this.supportForm.disable({ emitEvent: false });
 
     try {
+
       const sent = await this.supportMail.send({
         from: from.trim(),
         subject: subject.trim(),
@@ -52,27 +57,35 @@ export class SupportDialog {
 
       if (sent) {
         this.visible.set(false);
+
         this.messages.add({
           severity: 'success',
           summary: 'Message sent',
           detail: 'Your support request has been submitted.',
         });
       }
+
     } finally {
+
       this.supportForm.enable({ emitEvent: false });
     }
   }
 
   protected onSupportHide(form: FormGroupDirective): void {
+
     // Restore focus before resetting so blur cannot mark the cleared form as touched.
     this.hidden.emit();
+
     form.resetForm();
+
     this.supportMail.reset();
   }
 
   protected onSupportVisibleChange(visible: boolean, dialog: Dialog): void {
+
     // Optimus keeps its Escape/backdrop listeners active throughout the open dialog.
     this.visible.set(visible || this.supportMail.sending());
+
     dialog.visible = this.visible();
   }
 }

@@ -543,6 +543,8 @@ describe('downloadSignal', () => {
           throw new Error('Could not save the file.');
         });
         failed.flush(new Blob(['report']));
+        expect(revokeObjectUrl).toHaveBeenCalledExactlyOnceWith('blob:download-1');
+        expect(document.querySelector('a[download]')).toBeNull();
       }
 
       const retry = http.expectOne(`${listUrl}/${report.encFilename}`);

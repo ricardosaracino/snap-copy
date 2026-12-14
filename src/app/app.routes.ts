@@ -16,6 +16,7 @@ export const routes: Routes = [
     },
     loadComponent: () => import('./upload/upload').then((module) => module.Upload),
   },
+
   {
     path: 'privacy-policy',
     pathMatch: 'full',
@@ -31,6 +32,7 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./privacy-policy/privacy-policy').then((module) => module.PrivacyPolicy),
   },
+
   {
     path: 'download/:uuid',
     pathMatch: 'full',
