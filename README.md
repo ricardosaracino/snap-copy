@@ -147,7 +147,11 @@ If sending fails, your entries stay in the form so you can try again. If it succ
 closes and a toast confirms it. Closing the dialog resets the form.
 
 [emailSignal](src/app/email/email-signal.ts) tracks sending state and doesn't retry automatically.
-You can also open the About and Privacy Statement dialogs from the header.
+You can also open the About and Privacy Policy dialogs from the header.
+The same privacy policy is available as a standalone page at
+[`/privacy-policy`](https://snapcopy.cc/privacy-policy). Both views share
+[PrivacyPolicyContent](src/app/privacy-policy/privacy-policy-content/privacy-policy-content.ts),
+so policy updates appear in the page and dialog together.
 
 ## API configuration
 
@@ -260,16 +264,17 @@ See [AGENTS.md](AGENTS.md) for component, accessibility, state, testing, and for
 ## Rendering, SEO, and assets
 
 The build produces static files with client hydration.
-[Server routes](src/app/app.routes.server.ts) prerender `/` into `index.html`. Requests for
-`/download/:uuid` and other fallback routes use the `index.csr.html` client shell. The frontend
-needs a static file server, and the API runs separately.
+[Server routes](src/app/app.routes.server.ts) prerender `/` into `index.html` and `/privacy-policy`
+into `privacy-policy/index.html`. Requests for `/download/:uuid` and other fallback routes use the
+`index.csr.html` client shell. The frontend needs a static file server, and the API runs separately.
 
-Search engines can index the homepage, which uses `https://snapcopy.cc/` as its canonical URL.
+Search engines can index the homepage and privacy policy, which use `https://snapcopy.cc/` and
+`https://snapcopy.cc/privacy-policy` as their canonical URLs.
 Download pages and the client shell use `noindex, nofollow`.
 [PageSeoStrategy](src/app/page-seo.ts) updates titles, descriptions, robots metadata, and
 canonical/Open Graph URLs from route data.
 [public/robots.txt](public/robots.txt) allows crawling and points to
-[public/sitemap.xml](public/sitemap.xml), which includes only the homepage.
+[public/sitemap.xml](public/sitemap.xml), which includes the homepage and privacy policy.
 
 [src/index.html](src/index.html) sets the default metadata, Open Graph and Twitter cards, and
 WebApplication JSON-LD. All three image references point to `https://snapcopy.cc/social-preview.png`,
@@ -319,7 +324,7 @@ and the entry's URL. Validate the document against the `ArdManifest` definition 
 the schema's default root validates a single entry instead of a complete manifest.
 
 The existing asset configuration copies the manifest to
-`dist/snap-copy/browser/.well-known/ard.json`. Both generated HTML entrypoints retain the discovery
+`dist/snap-copy/browser/.well-known/ard.json`. All generated HTML entrypoints retain the discovery
 link. Deploy the complete browser output and use the Nginx location below to serve the manifest as
 JSON, with HTTP 404 if the file is missing.
 
@@ -332,8 +337,8 @@ sharing workflow, file-size limit, temporary storage, and privacy considerations
 public resources. The file supplies context for AI assistants; crawling and indexing settings
 remain in `robots.txt` and page metadata.
 
-Keep the guide aligned with the README and the About and Privacy Statement dialogs when the
-service changes. Use absolute public HTTPS URLs and update them if the public domain changes.
+Keep the guide aligned with the README, privacy policy page, and About and Privacy Policy dialogs
+when the service changes. Use absolute public HTTPS URLs and update them if the public domain changes.
 Check its Markdown formatting with
 `npx --no-install prettier --parser markdown --check public/llms.txt`.
 
@@ -344,7 +349,7 @@ with HTTP 404 if the file is missing.
 ## Build and deployment
 
 `npm run build` writes the production static site to `dist/snap-copy/browser/`.
-The `postbuild` step runs [validate-csp.mjs](scripts/validate-csp.mjs). It checks both HTML
+The `postbuild` step runs [validate-csp.mjs](scripts/validate-csp.mjs). It checks all three HTML
 entrypoints without rewriting them or creating extra JavaScript files. Angular's small event-replay
 and stylesheet-activation scripts stay inline, in their generated execution order, so rendering
 doesn't wait for separate startup-script requests. JSON-LD, hydration data, prerendering, and
@@ -357,8 +362,9 @@ nonce. Apply that one-time configuration before deploying this build; serving th
 unchanged under the production CSP blocks the inline scripts. No per-build CSP hashes or Nginx
 configuration updates are needed afterward.
 
-Deploy the complete browser output, including both HTML entrypoints, the generated scripts, and
-their `.js.map` files.
+Deploy the complete browser output, including all HTML entrypoints, the `privacy-policy` directory,
+the generated scripts, and their `.js.map` files. Merge the privacy policy location below into
+the Nginx configuration before deploying this page so its HTML receives nonce substitution too.
 Direct Angular CLI builds, `npm run watch`, and builds with npm lifecycle scripts disabled skip
 validation. Use `npm run build` for releases. `npm start` works without response substitution because
 the development server doesn't send the production CSP.
@@ -412,8 +418,8 @@ in Bash by default.
 
 Cloudflare handles public HTTPS and connects to the Nginx HTTPS origin on port 443. The API listens
 on `127.0.0.1:3000`. This example extends the origin configuration checked on December 6, 2026 with
-the `robots.txt`, `sitemap.xml`, Android App Links association, ARD manifest, LLM guide,
-JavaScript source-map locations, static asset cache rules, and origin compression settings.
+the privacy policy page, `robots.txt`, `sitemap.xml`, Android App Links association, ARD manifest,
+LLM guide, JavaScript source-map locations, static asset cache rules, and origin compression settings.
 The site file is `/etc/nginx/conf.d/snapcopy.conf`, included from the `http` block of
 `/etc/nginx/nginx.conf`.
 Keep the global `mime.types` include and the origin certificate files shown below. Merge changes
@@ -473,6 +479,17 @@ server {
     sub_filter '__SNAP_COPY_CSP_NONCE__' $request_id;
     gzip_static off;
     try_files $uri =404;
+  }
+
+  location ~ ^/privacy-policy(?:/index\.html|/)?$ {
+    gzip on;
+    expires -1;
+    etag off;
+    if_modified_since off;
+    sub_filter_once off;
+    sub_filter '__SNAP_COPY_CSP_NONCE__' $request_id;
+    gzip_static off;
+    try_files /privacy-policy/index.html =404;
   }
 
   location = /.well-known/security.txt {
@@ -556,14 +573,14 @@ server {
 }
 ```
 
-The homepage serves its prerendered HTML, and direct download URLs get the client shell. The
-trailing slash on `proxy_pass` strips `/api/` before forwarding requests. The upload body limit,
+The homepage and privacy policy serve their prerendered HTML, and direct download URLs get the client
+shell. The trailing slash on `proxy_pass` strips `/api/` before forwarding requests. The upload body limit,
 disabled buffering, and timeouts support file transfers. API responses keep the backend's cache
 headers.
 
-`expires -1` gives both HTML files and the metadata files (`security.txt`, `robots.txt`, `sitemap.xml`,
+`expires -1` gives all HTML files and the metadata files (`security.txt`, `robots.txt`, `sitemap.xml`,
 `llms.txt`, `ard.json`, and `assetlinks.json`) `Cache-Control: no-cache` so clients revalidate after
-deployment. Both HTML locations disable ETags and modification-date validation so a conditional
+deployment. All HTML locations disable ETags and modification-date validation so a conditional
 request receives a fresh HTTP 200 response, keeping the CSP nonce and HTML together.
 The HTML locations replace all nonce placeholders with `$request_id`, matching the CSP header.
 Nginx's substitution filter defaults to `text/html`; `gzip_static off` prevents precompressed HTML
@@ -584,13 +601,13 @@ on error responses too. See the [Nginx headers reference](https://nginx.org/en/d
 
 ### Origin compression
 
-Gzip is enabled only for the two HTML entrypoints and hashed JavaScript/CSS assets. Nginx always
+Gzip is enabled only for the HTML entrypoints and hashed JavaScript/CSS assets. Nginx always
 includes `text/html` among its gzip types; the explicit types cover JavaScript and CSS. Level 6
 balances compression and CPU work, and responses smaller than 1 KiB are skipped. `gzip_proxied any`
 permits compression when a proxy supplies a `Via` header, while `gzip_vary on` adds
 `Vary: Accept-Encoding`. See the [Nginx gzip reference](https://nginx.org/en/docs/http/ngx_http_gzip_module.html).
 
-HTML nonce substitution runs before response compression. Keep `gzip_static off` on both HTML
+HTML nonce substitution runs before response compression. Keep `gzip_static off` on all HTML
 locations so precompressed files cannot bypass substitution. API, media, and metadata locations
 keep their existing behavior.
 
@@ -670,12 +687,12 @@ nginx -t && systemctl reload nginx
 After deployment, check the public responses from a Bash shell:
 
 ```bash
-for path in / /index.html /index.csr.html /download/deployment-check /social-preview.png /api/deployment-check; do
+for path in / /index.html /index.csr.html /privacy-policy /privacy-policy/ /privacy-policy/index.html /download/deployment-check /social-preview.png /api/deployment-check; do
   curl --silent --show-error --max-time 30 --dump-header - --output /dev/null "https://snapcopy.cc$path"
 done
 ```
 
-The first four paths should return HTTP 200 with HTML and `Cache-Control: no-cache`. The preview
+The first seven paths should return HTTP 200 with HTML and `Cache-Control: no-cache`. The preview
 should return HTTP 200 as `image/png` with `Cache-Control: no-cache`, and the API check should return
 HTTP 404. Check that all six security headers are present, including on the API error. The sample
 download URL checks the client shell, so you don't need an existing file group.
@@ -725,8 +742,11 @@ return HTTP 200 with a fresh nonce and body, rather than HTTP 304.
 
 In a fresh browser session, inspect the bot-check script under `/cdn-cgi/challenge-platform/` and
 confirm its nonce matches the page's CSP response header. When inspecting a script through the
-DOM, use its `.nonce` property. Check that no inline-script CSP violation occurs on either the
-homepage or a direct download URL, and that the app still renders and responds to controls.
+DOM, use its `.nonce` property. Check that no inline-script CSP violation occurs on the homepage,
+privacy policy page, or a direct download URL, and that the app still renders and responds to controls.
+The privacy policy's raw HTML should include its title, policy sections, and canonical URL even
+before JavaScript runs. Opening and closing the Privacy Policy dialog on this page should preserve
+the page and URL.
 
 Check the security contact file's headers and contents too:
 

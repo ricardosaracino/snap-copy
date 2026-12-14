@@ -73,7 +73,7 @@ describe('App', () => {
   }
 
   function privacyDialog(): HTMLElement | null {
-    return dialogWithTitle('Privacy Statement');
+    return dialogWithTitle('Privacy Policy');
   }
 
   function supportDialog(): HTMLElement | null {
@@ -123,7 +123,7 @@ describe('App', () => {
 
   async function openPrivacy(): Promise<HTMLElement> {
     const menu = await openMenu();
-    menu.querySelector<HTMLAnchorElement>('[aria-label="Privacy Statement"] a')!.click();
+    menu.querySelector<HTMLAnchorElement>('[aria-label="Privacy Policy"] a')!.click();
     await fixture.whenStable();
     expect(privacyDialog()).not.toBeNull();
     await vi.waitFor(() =>
@@ -213,7 +213,7 @@ describe('App', () => {
     expect(supportDialog()).toBeNull();
   });
 
-  it('opens the controlled menu with About, Privacy Statement, and Support actions', async () => {
+  it('opens the controlled menu with About, Privacy Policy, and Support actions', async () => {
     const menu = await openMenu();
 
     expect(optionsButton().getAttribute('aria-expanded')).toBe('true');
@@ -222,18 +222,18 @@ describe('App', () => {
       Array.from(menu.querySelectorAll('[role="menuitem"]'), (item) =>
         item.getAttribute('aria-label'),
       ),
-    ).toEqual(['About', 'Privacy Statement', 'Support']);
+    ).toEqual(['About', 'Privacy Policy', 'Support']);
     expect(document.activeElement).toBe(menu);
     expect(aboutDialog()).toBeNull();
     expect(privacyDialog()).toBeNull();
     expect(supportDialog()).toBeNull();
   });
 
-  it('opens a labeled Privacy Statement modal from the menu', async () => {
+  it('opens a labeled Privacy Policy modal from the menu', async () => {
     const dialog = await openPrivacy();
 
     expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe(
-      'Privacy Statement',
+      'Privacy Policy',
     );
     expect(dialog.querySelector('#privacy-files')?.textContent?.trim()).toBe('Files and sharing');
     expect(optionsMenu()).toBeNull();
@@ -244,7 +244,7 @@ describe('App', () => {
   });
 
   it.each(['Enter', 'Space'] as const)(
-    'opens Privacy Statement using arrow navigation and %s',
+    'opens Privacy Policy using arrow navigation and %s',
     async (code) => {
       const menu = await openMenu();
       menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', code: 'End', bubbles: true }));
@@ -255,7 +255,7 @@ describe('App', () => {
       await fixture.whenStable();
 
       const activeItem = document.getElementById(menu.getAttribute('aria-activedescendant')!);
-      expect(activeItem?.getAttribute('aria-label')).toBe('Privacy Statement');
+      expect(activeItem?.getAttribute('aria-label')).toBe('Privacy Policy');
       menu.dispatchEvent(
         new KeyboardEvent('keydown', { key: code === 'Space' ? ' ' : code, code, bubbles: true }),
       );
@@ -270,14 +270,14 @@ describe('App', () => {
   );
 
   it.each(['Close', 'header close', 'Escape', 'backdrop'] as const)(
-    'dismisses Privacy Statement with %s, restores focus, and supports reopening',
+    'dismisses Privacy Policy with %s, restores focus, and supports reopening',
     async (action) => {
       const dialog = await openPrivacy();
 
       if (action === 'Close') {
         dialogButton(dialog, 'Close').click();
       } else if (action === 'header close') {
-        dialog.querySelector<HTMLButtonElement>('[aria-label="Close Privacy Statement"]')!.click();
+        dialog.querySelector<HTMLButtonElement>('[aria-label="Close Privacy Policy"]')!.click();
       } else if (action === 'Escape') {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       } else {
@@ -446,8 +446,39 @@ describe('App', () => {
     },
   );
 
-  it.each(['/', '/download/shared-group'])(
-    'opens and closes About, Privacy Statement, and Support without leaving %s',
+  it('shares the policy content between the page and modal with unique section labels', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/privacy-policy');
+    await fixture.whenStable();
+    const pageContent = element.querySelector<HTMLElement>('main app-privacy-policy-content')!;
+    const dialog = await openPrivacy();
+    const dialogContent = dialog.querySelector<HTMLElement>('app-privacy-policy-content')!;
+
+    expect(pageContent).not.toBeNull();
+    expect(dialogContent).not.toBeNull();
+    expect(dialogContent.textContent).toBe(pageContent.textContent);
+    const headings = [
+      ...pageContent.querySelectorAll('h2'),
+      ...dialogContent.querySelectorAll('h2'),
+    ];
+    expect(headings).toHaveLength(12);
+    expect(new Set(headings.map((heading) => heading.id)).size).toBe(headings.length);
+    for (const heading of headings) {
+      expect(heading.parentElement?.getAttribute('aria-labelledby')).toBe(heading.id);
+      expect(document.getElementById(heading.id)).toBe(heading);
+    }
+
+    dialogButton(dialog, 'Close').click();
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/privacy-policy');
+    expect(privacyDialog()).toBeNull();
+    expect(element.querySelector('main app-privacy-policy-content')).toBe(pageContent);
+    expect(document.activeElement).toBe(optionsButton());
+  });
+
+  it.each(['/', '/download/shared-group', '/privacy-policy'])(
+    'opens and closes About, Privacy Policy, and Support without leaving %s',
     async (route) => {
       const router = TestBed.inject(Router);
       await router.navigateByUrl(route);
@@ -460,7 +491,7 @@ describe('App', () => {
 
       const outlet = fixture.debugElement.query(By.directive(RouterOutlet))
         .componentInstance as RouterOutlet;
-      const transferComponent = outlet.component;
+      const pageComponent = outlet.component;
 
       await openAbout();
       closeButton().click();
@@ -472,12 +503,12 @@ describe('App', () => {
 
       const privacy = await openPrivacy();
       expect(router.url).toBe(route);
-      expect(outlet.component).toBe(transferComponent);
+      expect(outlet.component).toBe(pageComponent);
       dialogButton(privacy, 'Close').click();
       await fixture.whenStable();
 
       expect(router.url).toBe(route);
-      expect(outlet.component).toBe(transferComponent);
+      expect(outlet.component).toBe(pageComponent);
       expect(privacyDialog()).toBeNull();
       expect(document.activeElement).toBe(optionsButton());
 

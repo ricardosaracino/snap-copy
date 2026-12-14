@@ -34,7 +34,7 @@
         [id]="'header-options'"
         [model]="[
           { label: 'About', icon: 'pi pi-info-circle', command: showAbout },
-          { label: 'Privacy Statement', icon: 'pi pi-shield', command: showPrivacy },
+          { label: 'Privacy Policy', icon: 'pi pi-shield', command: showPrivacy },
           { label: 'Support', icon: 'pi pi-question-circle', command: showSupport },
         ]"
         [popup]="true"
@@ -44,11 +44,7 @@
 
       <app-about-dialog (hidden)="optionsButton.focus()" [(visible)]="aboutVisible" [year]="year"/>
 
-      <app-privacy-statement
-        (hidden)="optionsButton.focus()"
-        [(visible)]="privacyVisible"
-        [year]="year"
-      />
+      <app-privacy-statement (hidden)="optionsButton.focus()" [(visible)]="privacyVisible"/>
     </ng-template>
   </p-menubar>
 </nav>

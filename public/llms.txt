@@ -18,17 +18,20 @@ Anyone with the sharing link or QR code can view the file listing and previews a
 files while they are available. Files are processed on the server and are not end-to-end encrypted.
 Share links and QR codes only with intended recipients.
 
-The homepage header opens the About, Privacy Statement, and Support dialogs. Use Support to send
+The homepage header opens the About, Privacy Policy, and Support dialogs. Use Support to send
 a message, or email support@snapcopy.cc for privacy questions or security reports.
 
 ## Website
 
-- [Snap Copy](https://snapcopy.cc/): Upload and share files, and open the About, Privacy Statement,
+- [Snap Copy](https://snapcopy.cc/): Upload and share files, and open the About, Privacy Policy,
   and Support dialogs.
+- [Privacy Policy](https://snapcopy.cc/privacy-policy): How Snap Copy handles shared files,
+  temporary storage, support messages, and your information.
 
 ## Reference
 
 - [Security contact](https://snapcopy.cc/.well-known/security.txt): Vulnerability-reporting contact
   details and preferred language.
 - [Robots.txt](https://snapcopy.cc/robots.txt): Crawling directives and the sitemap location.
-- [Sitemap](https://snapcopy.cc/sitemap.xml): Public indexable pages, currently the homepage.
+- [Sitemap](https://snapcopy.cc/sitemap.xml): Public indexable pages, including the homepage and
+  privacy policy.

@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 // Nginx replaces this marker with the same per-response nonce used in its CSP header.
 export const CSP_NONCE_PLACEHOLDER = '__SNAP_COPY_CSP_NONCE__';
 
-const htmlFiles = ['index.html', 'index.csr.html'];
+const htmlFiles = ['index.html', 'index.csr.html', 'privacy-policy/index.html'];
 const javascriptTypes = new Set([
   '',
   'module',

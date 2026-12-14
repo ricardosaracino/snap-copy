@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtemp, readdir, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readdir, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {basename, dirname, join, resolve} from 'node:path';
 import {afterEach, beforeEach, test} from 'node:test';
@@ -14,6 +14,8 @@ beforeEach(async () => {
   browserDirectory = await mkdtemp(join(tmpdir(), 'snap-copy-csp-'));
   await writeFile(join(browserDirectory, 'index.html'), shell);
   await writeFile(join(browserDirectory, 'index.csr.html'), shell);
+  await mkdir(join(browserDirectory, 'privacy-policy'));
+  await writeFile(join(browserDirectory, 'privacy-policy/index.html'), shell);
 });
 
 afterEach(async () => {
@@ -23,13 +25,15 @@ afterEach(async () => {
 });
 
 async function snapshot() {
-  const filenames = (await readdir(browserDirectory)).sort();
-  return Promise.all(
-    filenames.map(async (filename) => [filename, await readFile(join(browserDirectory, filename))]),
-  );
+  const entries = await readdir(browserDirectory, {recursive: true, withFileTypes: true});
+  const filenames = entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .sort();
+  return Promise.all(filenames.map(async (filename) => [filename, await readFile(filename)]));
 }
 
-test('validates both entrypoints without executing scripts, rewriting bytes, or creating assets', async () => {
+test('validates all entrypoints without executing scripts, rewriting bytes, or creating assets', async () => {
   const html = `<!DOCTYPE html>\r\n<html><head><base href="/"></head><body><!--nghm-->
 <script ${nonce} id="ng-event-dispatch-contract">throw new Error('Must not execute');</script>
 <script ${nonce}>window.message = "Hello, 世界";</script>
@@ -43,7 +47,7 @@ test('validates both entrypoints without executing scripts, rewriting bytes, or 
   const before = await snapshot();
 
   assert.deepEqual(await validateCsp(browserDirectory), {
-    entryPointCount: 2,
+    entryPointCount: 3,
     inlineScriptCount: 3,
   });
   await validateCsp(browserDirectory);
@@ -85,11 +89,11 @@ test('keeps the source HTML and documented Nginx substitutions on the same place
   const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
 
   assert.ok(source.includes(`ngCspNonce="${CSP_NONCE_PLACEHOLDER}"`));
-  assert.equal(readme.split(`sub_filter '${CSP_NONCE_PLACEHOLDER}' $request_id;`).length - 1, 2);
+  assert.equal(readme.split(`sub_filter '${CSP_NONCE_PLACEHOLDER}' $request_id;`).length - 1, 3);
   assert.ok(readme.includes("'nonce-$request_id'"));
 });
 
-for (const filename of ['index.html', 'index.csr.html']) {
+for (const filename of ['index.html', 'index.csr.html', 'privacy-policy/index.html']) {
   test(`fails without modifying output when ${filename} is missing`, async () => {
     await rm(join(browserDirectory, filename));
     const before = await snapshot();
@@ -105,6 +109,11 @@ for (const filename of ['index.html', 'index.csr.html']) {
     ['missing root nonce', shell.replace(root, '<app-root></app-root>'), /ngCspNonce/],
     ['fixed root nonce', shell.replace(CSP_NONCE_PLACEHOLDER, 'fixed-nonce'), /ngCspNonce/],
     ['empty root nonce', shell.replace(CSP_NONCE_PLACEHOLDER, ''), /ngCspNonce/],
+    [
+      'missing script nonce',
+      shell.replace('</body>', '<script>window.value = 1;</script></body>'),
+      /inline script must have nonce/,
+    ],
     [
       'unclosed scripts',
       shell + `<script ${nonce}>window.value = 1;`,
@@ -180,7 +189,7 @@ for (const [description, markup, error] of [
     /nonce on script must use/,
   ],
 ]) {
-  test(`rejects ${description} without changing either entrypoint`, async () => {
+  test(`rejects ${description} without changing any entrypoint`, async () => {
     await writeFile(
       join(browserDirectory, 'index.csr.html'),
       shell.replace('</body>', markup + '</body>'),
