@@ -393,7 +393,7 @@ describe('downloadSignal', () => {
     expect(saved.map((file) => file.filename)).toEqual([photo.filename, report.filename]);
   });
 
-  it('weights progress by file size and waits for final responses before reaching 100%', () => {
+  it('blends file count and size and waits for final responses before reaching 100%', () => {
     vi.useFakeTimers();
     loadFiles();
     downloads.downloadAll();
@@ -402,16 +402,16 @@ describe('downloadSignal', () => {
     const imageRequest = http.expectOne(`${listUrl}/${photo.encFilename}`);
     http.expectNone(`${listUrl}/${report.encFilename}`);
     imageRequest.event({ type: HttpEventType.DownloadProgress, loaded: 50, total: 100 });
-    expect(downloads.progress()).toBe(12);
+    expect(downloads.progress()).toBe(19);
     expect(saved).toEqual([]);
 
     imageRequest.flush(new Blob(['image']));
-    expect(downloads.progress()).toBe(25);
+    expect(downloads.progress()).toBe(38);
     expect(downloads.queuing()).toBe(true);
     vi.advanceTimersByTime(250);
     const reportRequest = http.expectOne(`${listUrl}/${report.encFilename}`);
     reportRequest.event({ type: HttpEventType.DownloadProgress, loaded: 150, total: 300 });
-    expect(downloads.progress()).toBe(62);
+    expect(downloads.progress()).toBe(69);
     reportRequest.event({ type: HttpEventType.DownloadProgress, loaded: 300, total: 300 });
     expect(downloads.progress()).toBe(99);
     expect(saved.map((file) => file.filename)).toEqual([photo.filename]);
@@ -532,7 +532,7 @@ describe('downloadSignal', () => {
       downloads.downloadAll();
       const failed = http.expectOne(`${listUrl}/${report.encFilename}`);
       failed.event({ type: HttpEventType.DownloadProgress, loaded: 150, total: 300 });
-      expect(downloads.progress()).toBe(37);
+      expect(downloads.progress()).toBe(31);
 
       if (failure === 'HTTP error') {
         failed.error(new ProgressEvent('error'));
@@ -560,9 +560,9 @@ describe('downloadSignal', () => {
       expect(saved).toEqual([]);
 
       retry.event({ type: HttpEventType.DownloadProgress, loaded: 150, total: 300 });
-      expect(downloads.progress()).toBe(37);
+      expect(downloads.progress()).toBe(31);
       retry.flush(new Blob(['report']));
-      expect(downloads.progress()).toBe(75);
+      expect(downloads.progress()).toBe(63);
       expect(downloads.files().some((file) => file.downloading)).toBe(false);
       expect(saved.map((file) => file.filename)).toEqual([report.filename]);
       vi.advanceTimersByTime(250);
@@ -612,7 +612,7 @@ describe('downloadSignal', () => {
       expect(downloads.files().map((file) => file.downloading)).toEqual([false, true]);
       http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['image']));
       expect(saved.map((file) => file.filename)).toEqual([photo.filename]);
-      expect(downloads.progress()).toBe(25);
+      expect(downloads.progress()).toBe(38);
       expect(downloads.queuing()).toBe(false);
       expect(downloads.savedCount()).toBe(1);
       expect(downloads.files().some((file) => file.downloading)).toBe(false);
@@ -645,16 +645,16 @@ describe('downloadSignal', () => {
     expect(downloads.progress()).toBe(50);
     downloads.download(downloads.files()[1]);
     const reportRequest = http.expectOne(`${listUrl}/${report.encFilename}`);
-    expect(downloads.progress()).toBe(12);
+    expect(downloads.progress()).toBe(19);
 
     downloads.downloadAll();
     downloads.download(downloads.files()[0]);
     downloads.download(downloads.files()[1]);
     http.expectNone(() => true);
-    expect(downloads.progress()).toBe(12);
+    expect(downloads.progress()).toBe(19);
 
     imageRequest.flush(new Blob(['image']));
-    expect(downloads.progress()).toBe(25);
+    expect(downloads.progress()).toBe(38);
     reportRequest.flush(new Blob(['report']));
     expect(downloads.progress()).toBe(100);
 
@@ -677,11 +677,11 @@ describe('downloadSignal', () => {
     downloads.downloadAll();
 
     expect(download).toHaveBeenCalledOnce();
-    expect(downloads.progress()).toBe(25);
+    expect(downloads.progress()).toBe(38);
     expect(downloads.queuing()).toBe(true);
     vi.advanceTimersByTime(250);
     expect(download).toHaveBeenCalledTimes(2);
-    expect(progressAtStart).toEqual([0, 25]);
+    expect(progressAtStart).toEqual([0, 38]);
     expect(downloads.progress()).toBe(100);
     expect(downloads.queuing()).toBe(false);
     expect(saved.map((file) => file.filename)).toEqual([photo.filename, report.filename]);
@@ -695,12 +695,12 @@ describe('downloadSignal', () => {
     http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['image']));
     vi.advanceTimersByTime(250);
     const reportRequest = http.expectOne(`${listUrl}/${report.encFilename}`);
-    expect(downloads.progress()).toBe(25);
+    expect(downloads.progress()).toBe(38);
 
     downloads.download(downloads.files()[0]);
-    expect(downloads.progress()).toBe(20);
+    expect(downloads.progress()).toBe(27);
     http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['image again']));
-    expect(downloads.progress()).toBe(40);
+    expect(downloads.progress()).toBe(53);
     reportRequest.flush(new Blob(['report']));
     expect(downloads.progress()).toBe(100);
     expect(saved).toHaveLength(3);
@@ -714,21 +714,21 @@ describe('downloadSignal', () => {
     const active = http.expectOne(`${listUrl}/${report.encFilename}`);
     failed.event({ type: HttpEventType.DownloadProgress, loaded: 50, total: 100 });
     active.event({ type: HttpEventType.DownloadProgress, loaded: 60, total: 300 });
-    expect(downloads.progress()).toBe(27);
+    expect(downloads.progress()).toBe(31);
     failed.error(new ProgressEvent('error'));
     http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
-    expect(downloads.progress()).toBe(15);
+    expect(downloads.progress()).toBe(13);
 
     downloads.download(downloads.files()[0]);
     const retry = http.expectOne(`${listUrl}/${photo.encFilename}`);
-    expect(downloads.progress()).toBe(15);
+    expect(downloads.progress()).toBe(13);
     expect(downloads.files()[0].error).toBeNull();
     retry.event({ type: HttpEventType.DownloadProgress, loaded: 80, total: 100 });
-    expect(downloads.progress()).toBe(35);
+    expect(downloads.progress()).toBe(43);
     retry.error(new ProgressEvent('error'));
     http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
     active.flush(new Blob(['report']));
-    expect(downloads.progress()).toBe(75);
+    expect(downloads.progress()).toBe(63);
     expect(downloads.queuing()).toBe(false);
 
     downloads.download(downloads.files()[0]);

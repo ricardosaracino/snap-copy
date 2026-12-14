@@ -160,11 +160,30 @@ otherwise. If a thumbnail fails to load, the page shows a file icon instead.
 
 ### Transfer progress
 
-Both queues use [transfer-progress.ts](src/app/transfer-progress.ts). File sizes determine how
-much each file contributes to the progress bar. Empty files have a weight of one byte. Retries
-reset only the affected file, and progress stays below 100% until every transfer in the run
-succeeds. The app recalculates the weights when the queue or a file's status changes. Individual
-progress events update only the active transfers.
+Uploads and downloads use the same [blended progress calculation](src/app/transfer-progress.ts).
+The bar gives **50% of its weight to file size and 50% to file count** for the current run.
+Both parts advance as bytes transfer. A file that's halfway through contributes half its size
+and half a file. Empty files count as one byte for the size calculation.
+
+For example, suppose a 90 MB file goes first, followed by ten 1 MB files. Halfway through the
+large file, the bar shows 25%. When it finishes, 90% of the bytes and 1 of 11 files have
+transferred, so the bar shows 50%.
+
+| Files transferred | Size progress | File count progress | Blended progress |
+|-------------------|--------------:|--------------------:|-----------------:|
+| Half of file 1    |           45% |                4.5% |              25% |
+| 1 of 11           |           90% |                9.1% |              50% |
+| 3 of 11           |           92% |               27.3% |              60% |
+| 6 of 11           |           95% |               54.5% |              75% |
+| 11 of 11          |          100% |                100% |             100% |
+
+The app averages the two percentages before rounding to the nearest whole percent. Progress
+stays at or below 99% until every transfer succeeds. Retrying a file resets only its contribution.
+Adding files during a run can lower the percentage because the totals grow. Ignored downloads
+are excluded from both totals.
+
+The app recalculates queue totals when files enter or leave the queue or change status.
+Between those changes, progress events update only the active transfers.
 
 ### Support
 

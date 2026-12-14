@@ -489,7 +489,7 @@ describe('Download', () => {
     expect(messages.add).not.toHaveBeenCalled();
   });
 
-  it('downloads top to bottom with weighted progress while preserving the displayed order', async () => {
+  it('downloads top to bottom with blended progress while preserving the displayed order', async () => {
     await showFiles([
       { ...photo, size: 100 },
       { ...report, size: 300 },
@@ -525,16 +525,16 @@ describe('Download', () => {
 
     imageRequest.event({ type: HttpEventType.DownloadProgress, loaded: 50, total: 100 });
     fixture.detectChanges();
-    expect(progressBar().getAttribute('aria-valuenow')).toBe('12');
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('19');
     expect(progressBar().querySelector<HTMLElement>('.p-progressbar-value')?.style.width).toBe(
-      '12%',
+      '19%',
     );
     expect(savedNames).toEqual([]);
 
     imageRequest.flush(new Blob(['image']));
     fixture.detectChanges();
     expect(rowNames()).toEqual([photo.filename, report.filename]);
-    expect(progressBar().getAttribute('aria-valuenow')).toBe('25');
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('38');
     expectStatus('1 of 2 files downloaded · 0 failed');
     expect(downloadButton(photo.filename).disabled).toBe(true);
     expectBadge(report.filename, 'Pending', 'warn');
@@ -552,7 +552,7 @@ describe('Download', () => {
     const reportRequest = http.expectOne(`${listUrl}/${report.encFilename}`);
     reportRequest.event({ type: HttpEventType.DownloadProgress, loaded: 150, total: 300 });
     fixture.detectChanges();
-    expect(progressBar().getAttribute('aria-valuenow')).toBe('62');
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('69');
     expectDownloading(photo.filename, false);
     expectDownloading(report.filename, true);
 

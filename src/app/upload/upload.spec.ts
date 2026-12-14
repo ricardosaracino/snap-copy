@@ -611,7 +611,7 @@ describe('Upload', () => {
     },
   );
 
-  it('renders weighted progress while uploading and resets for a new run', async () => {
+  it('renders blended progress while uploading and resets for a new run', async () => {
     expect(element.querySelector('[aria-label="Overall upload progress"]')).toBeNull();
     const small = new File(['a'.repeat(100)], 'small.txt');
     const large = new File(['b'.repeat(300)], 'large.txt');
@@ -624,9 +624,9 @@ describe('Upload', () => {
     first.event({ type: HttpEventType.UploadProgress, loaded: 100, total: 200 });
     await fixture.whenStable();
 
-    expect(progressBar().getAttribute('aria-valuenow')).toBe('12');
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('19');
     expect(progressBar().querySelector<HTMLElement>('.p-progressbar-value')?.style.width).toBe(
-      '12%',
+      '19%',
     );
     expect(uploader.uploadedFiles).toEqual([]);
     expect(chooseButton().disabled).toBe(false);
@@ -636,12 +636,12 @@ describe('Upload', () => {
     select(added);
     http.expectNone(() => true);
     await fixture.whenStable();
-    expect(progressBar().getAttribute('aria-valuenow')).toBe('10');
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('13');
     succeedRequest(first);
     const second = uploadRequest(large.name);
     second.event({ type: HttpEventType.UploadProgress, loaded: 300, total: 1200 });
     await fixture.whenStable();
-    expect(progressBar().getAttribute('aria-valuenow')).toBe('35');
+    expect(progressBar().getAttribute('aria-valuenow')).toBe('38');
     succeedRequest(second);
     const last = uploadRequest(added.name);
     last.event({ type: HttpEventType.UploadProgress, loaded: 100, total: 100 });

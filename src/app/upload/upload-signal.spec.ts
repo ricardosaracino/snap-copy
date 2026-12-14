@@ -131,7 +131,7 @@ describe('uploadSignal', () => {
     expect(uploads.uploaded()).toBe(true);
   });
 
-  it('weights transfer fractions by file size and waits for responses before reporting 100%', () => {
+  it('blends file count and size and waits for responses before reporting 100%', () => {
     const small = new File(['a'.repeat(100)], 'small.txt');
     const large = new File(['b'.repeat(300)], 'large.txt');
     const outcomes: UploadOutcome[] = [];
@@ -144,15 +144,15 @@ describe('uploadSignal', () => {
     http.expectNone(isUploadOf(large.name));
     smallRequest.event({ type: HttpEventType.UploadProgress, loaded: 100, total: 200 });
 
-    expect(uploads.progress()).toBe(12);
+    expect(uploads.progress()).toBe(19);
     expect(outcomes).toEqual([]);
     expect(uploads.results()).toEqual([]);
     expect(complete).not.toHaveBeenCalled();
     succeedRequest(smallRequest);
-    expect(uploads.progress()).toBe(25);
+    expect(uploads.progress()).toBe(38);
     const largeRequest = http.expectOne(isUploadOf(large.name));
     largeRequest.event({ type: HttpEventType.UploadProgress, loaded: 300, total: 1200 });
-    expect(uploads.progress()).toBe(43);
+    expect(uploads.progress()).toBe(53);
     largeRequest.event({ type: HttpEventType.UploadProgress, loaded: 1200, total: 1200 });
     expect(uploads.progress()).toBe(99);
     expect(uploads.uploading()).toBe(true);
@@ -319,7 +319,7 @@ describe('uploadSignal', () => {
     uploads.upload([large]).subscribe();
     const cancelled = http.expectOne(isUploadOf(small.name));
     cancelled.event({ type: HttpEventType.UploadProgress, loaded: 100, total: 100 });
-    expect(uploads.progress()).toBe(25);
+    expect(uploads.progress()).toBe(38);
     http.expectNone(isUploadOf(large.name));
 
     subscription.unsubscribe();

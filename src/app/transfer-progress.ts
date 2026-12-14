@@ -11,7 +11,7 @@ export class Transfer<T extends SizedFile> {
 
   readonly status = signal<'queued' | 'active' | 'complete' | 'failed'>('queued');
 
-  readonly loaded = signal(0);
+  readonly fraction = signal(0);
 
   readonly weight: number;
 
@@ -30,7 +30,7 @@ export class Transfer<T extends SizedFile> {
     return of(this.file).pipe(
       concatMap((file) => {
 
-        this.loaded.set(0);
+        this.fraction.set(0);
 
         this.status.set('active');
 
@@ -45,9 +45,7 @@ export class Transfer<T extends SizedFile> {
           // Multipart overhead can make the request total larger than the original file.
           const size = event.total && event.total > 0 ? event.total : this.file.size;
 
-          const fraction = size > 0 ? Math.max(0, Math.min(1, event.loaded / size)) : 0;
-
-          this.loaded.set(this.weight * fraction);
+          this.fraction.set(size > 0 ? Math.max(0, Math.min(1, event.loaded / size)) : 0);
         }
       }),
       first((event): event is HttpResponse<R> => event.type === HttpEventType.Response),
@@ -63,40 +61,57 @@ export function transferProgress<T extends SizedFile>(
   // only invalidate the calculation below for the requests currently in flight.
   const weights = computed(() => {
 
-    let total = 0;
-    let completed = 0;
+    const queue = transfers();
+
+    let totalBytes = 0;
+    let completedBytes = 0;
+    let completedFiles = 0;
 
     const active: Transfer<T>[] = [];
 
-    for (const transfer of transfers()) {
-      total += transfer.weight;
+    for (const transfer of queue) {
+      totalBytes += transfer.weight;
 
       const status = transfer.status();
 
       if (status === 'complete') {
-        completed += transfer.weight;
+        completedBytes += transfer.weight;
+        completedFiles++;
       } else if (status === 'active') {
         active.push(transfer);
       }
     }
 
-    return { total, completed, active };
+    return { totalBytes, totalFiles: queue.length, completedBytes, completedFiles, active };
   });
 
   return computed(() => {
 
-    const { total, completed, active } = weights();
+    const { totalBytes, totalFiles, completedBytes, completedFiles, active } = weights();
 
-    if (total === 0) {
+    if (totalFiles === 0) {
       return 0;
     }
 
-    if (completed === total) {
+    if (completedFiles === totalFiles) {
       return 100;
     }
 
-    const loaded = active.reduce((sum, transfer) => sum + transfer.loaded(), completed);
+    let bytes = completedBytes;
+    let files = completedFiles;
 
-    return Math.min(99, Math.floor((loaded * 100) / total));
+    // A half-transferred file contributes half its bytes and half a file.
+    for (const transfer of active) {
+      const fraction = transfer.fraction();
+
+      bytes += transfer.weight * fraction;
+      files += fraction;
+    }
+
+    const sizePercent = (bytes * 100) / totalBytes;
+
+    const countPercent = (files * 100) / totalFiles;
+
+    return Math.min(99, Math.round((sizePercent + countPercent) / 2));
   });
 }
