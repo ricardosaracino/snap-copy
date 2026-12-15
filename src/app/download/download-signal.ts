@@ -14,7 +14,7 @@ interface DownloadItem extends Omit<FileListItem, 'thumbnailUrl'> {
   /** Selected for download and waiting or running. */
   readonly queued: boolean;
   readonly downloading: boolean;
-  readonly error: string | null;
+  readonly failed: boolean;
 }
 
 export interface DownloadSignal {
@@ -78,7 +78,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
       if (file.selected) {
         selected++;
         downloaded += Number(file.downloaded);
-        failed += Number(file.error !== null);
+        failed += Number(file.failed);
       }
     }
 
@@ -117,7 +117,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
             downloaded: false,
             queued: false,
             downloading: false,
-            error: null,
+            failed: false,
           })),
           loading: false,
         })),
@@ -138,8 +138,6 @@ export function downloadSignal(uuid: string): DownloadSignal {
 
     const failed = status === 'failed';
 
-    const error = failed ? 'Could not download this file. Select Download to try again.' : null;
-
     state.update((current) => {
 
       const files = [...current.files];
@@ -151,7 +149,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
         downloaded: !failed,
         queued: false,
         downloading: false,
-        error,
+        failed,
       };
 
       if (failed && index > 0) {
@@ -228,7 +226,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
       ...current,
       files: current.files.map((file) =>
         accepted.has(file.encFilename)
-          ? { ...file, downloaded: false, queued: true, downloading: false, error: null }
+          ? { ...file, downloaded: false, queued: true, downloading: false, failed: false }
           : file,
       ),
       transfers: [
@@ -316,7 +314,7 @@ export function downloadSignal(uuid: string): DownloadSignal {
       return;
     }
 
-    startDownloads((file) => file.error !== null);
+    startDownloads((file) => file.failed);
   }
 
   function thumbnailFailed(file: DownloadItem): void {

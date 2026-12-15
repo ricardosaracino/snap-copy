@@ -13,6 +13,6 @@ export class FileSizePipe implements PipeTransform {
 
     const unit = Math.min(Math.floor(Math.log2(bytes) / 10), UNITS.length - 1);
 
-    return `${(bytes / 1024 ** unit).toFixed(3)} ${UNITS[unit]}`;
+    return `${Math.round(bytes / 1024 ** unit)} ${UNITS[unit]}`;
   }
 }

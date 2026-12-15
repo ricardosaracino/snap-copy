@@ -12,6 +12,9 @@ export interface FileListItem {
 
   /** Current original file size in bytes, including zero for an empty file. */
   size: number;
+
+  /** ISO 8601 UTC timestamp when the file becomes eligible for cleanup. */
+  expiresAt: string;
   thumbnailUrl: string | null;
 }
 

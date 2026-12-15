@@ -23,12 +23,14 @@ describe('Download', () => {
     encFilename: 'cGhvdG8ucG5n',
     filename: 'photo.png',
     size: 16384,
+    expiresAt: '2026-12-15T23:45:12.345Z',
     thumbnailUrl: '/thumbnail/shared-group/cGhvdG8ucG5n',
   };
   const report: FileListItem = {
     encFilename: 'csOpc3Vtw6kg5YyXLnBkZg',
     filename: 'résumé 北.pdf',
     size: 0,
+    expiresAt: '2026-12-16T00:15:00.000Z',
     thumbnailUrl: null,
   };
   let fixture: ComponentFixture<Download>;
@@ -113,6 +115,18 @@ describe('Download', () => {
     const badge = downloadButton(filename).closest('li')?.querySelector('.p-badge');
     expect(badge?.textContent?.trim()).toBe(label);
     expect(badge?.classList.contains(`p-badge-${severity}`)).toBe(true);
+  }
+
+  function expectExpiry(file: FileListItem): void {
+    const row = downloadButton(file.filename).closest('li')!;
+    const localTime = new Date(file.expiresAt).toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    expect(row.querySelector('time')?.dateTime).toBe(file.expiresAt);
+    expect(row.textContent?.replace(/\s+/g, ' ')).toContain(`Expires ${localTime}`);
   }
 
   function expectDownloading(filename: string, downloading: boolean): void {
@@ -228,9 +242,11 @@ describe('Download', () => {
     const rows = element.querySelectorAll('li');
     expect(rows).toHaveLength(2);
     expect(rows[0].textContent).toContain(photo.filename);
-    expect(rows[0].textContent).toContain('16.000 KB');
+    expect(rows[0].textContent).toContain('16 KB');
+    expectExpiry(photo);
     expect(rows[1].textContent).toContain(report.filename);
     expect(rows[1].textContent).toContain('0 B');
+    expectExpiry(report);
     const image = rows[0].querySelector('img');
     expect(image?.getAttribute('src')).toBe(`/api${photo.thumbnailUrl}`);
     expect(image?.getAttribute('loading')).toBe('lazy');
@@ -260,6 +276,7 @@ describe('Download', () => {
 
     expect(checkbox.checked).toBe(false);
     expectBadge(photo.filename, 'Ignored', 'secondary');
+    expectExpiry(photo);
     expectBadge(report.filename, 'Pending', 'warn');
     expect(downloadButton(photo.filename).disabled).toBe(true);
     expect(downloadButton(report.filename).disabled).toBe(false);
@@ -386,11 +403,13 @@ describe('Download', () => {
 
   it.each([
     { size: 0, label: '0 B' },
-    { size: 1, label: '1.000 B' },
-    { size: 1023, label: '1023.000 B' },
-    { size: 1024, label: '1.000 KB' },
-    { size: 1024 ** 2, label: '1.000 MB' },
-    { size: 5 * 1024 ** 3, label: '5.000 GB' },
+    { size: 1, label: '1 B' },
+    { size: 1023, label: '1023 B' },
+    { size: 1024, label: '1 KB' },
+    { size: 1535, label: '1 KB' },
+    { size: 1536, label: '2 KB' },
+    { size: 1024 ** 2, label: '1 MB' },
+    { size: 5 * 1024 ** 3, label: '5 GB' },
   ])('displays $size bytes as $label', async ({ size, label }) => {
     await showFiles([{ ...report, size }]);
 
@@ -615,10 +634,9 @@ describe('Download', () => {
     await fixture.whenStable();
 
     expect(element.querySelectorAll('li')[0].textContent).toContain(photo.filename);
-    expect(
-      element.querySelectorAll('li')[0].querySelector('[role="alert"]')?.textContent,
-    ).toContain('Select Download');
-    expect(element.querySelectorAll('li')[1].querySelector('[role="alert"]')).toBeNull();
+    expect(element.querySelector('li [role="alert"]')).toBeNull();
+    expect(element.textContent).not.toContain('Could not download this file');
+    expectExpiry(photo);
     expect(downloadButton(photo.filename).disabled).toBe(false);
     expectBadge(photo.filename, 'Failed', 'danger');
     expectBadge(report.filename, 'Pending', 'warn');
@@ -637,6 +655,7 @@ describe('Download', () => {
     expect(savedNames).toEqual([photo.filename]);
     expect(element.querySelector('[role="alert"]')).toBeNull();
     expectBadge(photo.filename, 'Completed', 'success');
+    expectExpiry(photo);
     expectDownloading(photo.filename, false);
     http.expectNone(listUrl);
   });

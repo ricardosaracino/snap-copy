@@ -448,7 +448,7 @@ describe('Upload', () => {
     expect(fileRow(name).querySelector('img')).toBeNull();
     expect(fileRow(name).querySelector('.pi-file')?.getAttribute('aria-hidden')).toBe('true');
     expect(fileRow(name).textContent).toContain('Pending');
-    expect(fileRow(name).textContent).toContain('8.000 B');
+    expect(fileRow(name).textContent).toContain('8 B');
 
     succeedRequest(request);
     await fixture.whenStable();

@@ -66,14 +66,27 @@ describe('Api', () => {
   it.each([
     {
       files: [
-        { encFilename: '8J-YgC50eHQ', filename: '😀.txt', size: 0, thumbnailUrl: null },
+        {
+          encFilename: '8J-YgC50eHQ',
+          filename: '😀.txt',
+          size: 0,
+          expiresAt: '2026-12-15T14:30:00.000Z',
+          thumbnailUrl: null,
+        },
         {
           encFilename: 'cGhvdG8ucG5n',
           filename: 'photo.png',
           size: 16384,
+          expiresAt: '2026-12-15T14:45:12.345Z',
           thumbnailUrl: `/thumbnail/${encodedUuid}/cGhvdG8ucG5n`,
         },
-        { encFilename, filename: 'report.pdf', size: 5 * 1024 ** 3, thumbnailUrl: null },
+        {
+          encFilename,
+          filename: 'report.pdf',
+          size: 5 * 1024 ** 3,
+          expiresAt: '2026-12-15T15:00:00.000Z',
+          thumbnailUrl: null,
+        },
       ],
     },
     { files: [] },

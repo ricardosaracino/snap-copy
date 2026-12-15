@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ConfirmationService, MessageService } from '@openng/optimus-ui/api';
@@ -20,6 +21,7 @@ import { downloadSignal } from './download-signal';
     Badge,
     Button,
     Card,
+    DatePipe,
     DownloadConfirmationDialog,
     FileSizePipe,
     Message,
