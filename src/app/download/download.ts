@@ -9,6 +9,7 @@ import { Message } from '@openng/optimus-ui/message';
 import { ProgressBar } from '@openng/optimus-ui/progressbar';
 import { Toast } from '@openng/optimus-ui/toast';
 import NoSleepApp from 'no-sleep-app';
+import { FilePreview } from '../file-preview/file-preview';
 import { FileSizePipe } from '../file-size-pipe';
 import { DownloadConfirmationDialog } from './download-confirmation-dialog/download-confirmation-dialog';
 import { downloadSignal } from './download-signal';
@@ -23,6 +24,7 @@ import { downloadSignal } from './download-signal';
     Card,
     DatePipe,
     DownloadConfirmationDialog,
+    FilePreview,
     FileSizePipe,
     Message,
     ProgressBar,

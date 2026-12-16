@@ -89,7 +89,7 @@
       }
 
       @if (displayFiles().length > 0) {
-        <div class="p-fileupload-file-list">
+        <div class="p-fileupload-file-list @container">
           @for (file of displayFiles(); track file) {
             @let completed = completedFiles().has(file);
             @let failed = failedFiles().has(file);
@@ -97,23 +97,12 @@
               class="p-fileupload-file flex-col flex-nowrap items-stretch sm:flex-row sm:items-center"
             >
               <div class="flex min-w-0 flex-1 items-center gap-4">
-                <div
-                  class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-800"
-                >
-                  @if (file.type.startsWith('image/') && file.objectURL) {
-                    <img
-                      [src]="file.objectURL"
-                      alt=""
-                      class="p-fileupload-file-thumbnail size-full object-contain"
-                      decoding="async"
-                      height="64"
-                      loading="lazy"
-                      width="64"
-                    />
-                  } @else {
-                    <i aria-hidden="true" class="pi pi-file text-2xl text-muted-color"></i>
-                  }
-                </div>
+                <app-file-preview
+                  [filename]="file.name"
+                  [lastModified]="file.lastModified"
+                  [size]="file.size"
+                  [src]="file.type.startsWith('image/') ? file.objectURL : null"
+                />
                 <div class="min-w-0 flex-1">
                   <p class="m-0 font-medium wrap-anywhere">{{ file.name }}</p>
                   <p class="mt-1 text-sm text-muted-color">{{ file.size | fileSize }}</p>

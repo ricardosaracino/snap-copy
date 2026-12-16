@@ -25,6 +25,7 @@ describe('Download', () => {
     size: 16384,
     expiresAt: '2026-12-15T23:45:12.345Z',
     thumbnailUrl: '/thumbnail/shared-group/cGhvdG8ucG5n',
+    thumbnailLargeUrl: '/thumbnail/large/shared-group/cGhvdG8ucG5n',
   };
   const report: FileListItem = {
     encFilename: 'csOpc3Vtw6kg5YyXLnBkZg',
@@ -32,6 +33,7 @@ describe('Download', () => {
     size: 0,
     expiresAt: '2026-12-16T00:15:00.000Z',
     thumbnailUrl: null,
+    thumbnailLargeUrl: null,
   };
   let fixture: ComponentFixture<Download>;
   let element: HTMLElement;
@@ -117,16 +119,18 @@ describe('Download', () => {
     expect(badge?.classList.contains(`p-badge-${severity}`)).toBe(true);
   }
 
-  function expectExpiry(file: FileListItem): void {
-    const row = downloadButton(file.filename).closest('li')!;
+  function expectExpiry(
+    file: FileListItem,
+    container: HTMLElement = downloadButton(file.filename).closest('li')!,
+  ): void {
     const localTime = new Date(file.expiresAt).toLocaleString('en-US', {
       month: 'short',
       day: 'numeric',
       hour: 'numeric',
       minute: '2-digit',
     });
-    expect(row.querySelector('time')?.dateTime).toBe(file.expiresAt);
-    expect(row.textContent?.replace(/\s+/g, ' ')).toContain(`Expires ${localTime}`);
+    expect(container.querySelector('time')?.dateTime).toBe(file.expiresAt);
+    expect(container.textContent?.replace(/\s+/g, ' ')).toContain(`Expires ${localTime}`);
   }
 
   function expectDownloading(filename: string, downloading: boolean): void {
@@ -271,10 +275,16 @@ describe('Download', () => {
   it('marks unchecked files ignored and restores pending status when checked again', async () => {
     await showFiles();
     const checkbox = selectionCheckbox(photo.filename);
+    const icon = checkbox.closest('label')!.querySelector('.pi')!;
+    expect(icon.getAttribute('aria-hidden')).toBe('true');
+    expect(icon.classList.contains('pi-check-circle')).toBe(true);
+
     checkbox.click();
     await fixture.whenStable();
 
     expect(checkbox.checked).toBe(false);
+    expect(icon.classList.contains('pi-circle-off')).toBe(true);
+    expect(icon.classList.contains('pi-check-circle')).toBe(false);
     expectBadge(photo.filename, 'Ignored', 'secondary');
     expectExpiry(photo);
     expectBadge(report.filename, 'Pending', 'warn');
@@ -288,6 +298,8 @@ describe('Download', () => {
     checkbox.click();
     await fixture.whenStable();
     expect(checkbox.checked).toBe(true);
+    expect(icon.classList.contains('pi-check-circle')).toBe(true);
+    expect(icon.classList.contains('pi-circle-off')).toBe(false);
     expectBadge(photo.filename, 'Pending', 'warn');
     expect(downloadButton(photo.filename).disabled).toBe(false);
     expectStatus('0 of 2 files downloaded · 0 failed');
@@ -451,6 +463,59 @@ describe('Download', () => {
     http.expectNone(() => true);
   });
 
+  it('previews the large thumbnail on hover without selecting or downloading the file', async () => {
+    await showFiles();
+    selectionCheckbox(photo.filename).click();
+    await fixture.whenStable();
+    const row = downloadButton(photo.filename).closest('li')!;
+    const imagePreview = row.querySelector('app-file-preview')!;
+    const thumbnail = imagePreview.querySelector('img')!;
+    expect(imagePreview.querySelector('figure')).toBeNull();
+    expect(imagePreview.querySelector('button')).toBeNull();
+
+    vi.useFakeTimers();
+    thumbnail.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    vi.advanceTimersByTime(100);
+    fixture.detectChanges();
+    const preview = imagePreview.querySelector('figure')!;
+    expect(preview.querySelector('img')?.getAttribute('src')).toBe(
+      `/api${photo.thumbnailLargeUrl}`,
+    );
+    const caption = preview.querySelector('figcaption')!;
+    expect(caption.textContent).toContain(photo.filename);
+    expect(caption.textContent).toContain('16 KB');
+    expectExpiry(photo, caption);
+    expectBadge(photo.filename, 'Ignored', 'secondary');
+    expect(selectionCheckbox(photo.filename).checked).toBe(false);
+    http.expectNone(() => true);
+  });
+
+  it('shows only the latest preview when keyboard focus and hover are on different files', async () => {
+    await showFiles([photo, { ...photo, filename: 'sunset.png', encFilename: 'c3Vuc2V0LnBuZw' }]);
+    const [first, second] = element.querySelectorAll('app-file-preview');
+    const firstThumbnail = first.querySelector('img')!;
+    const secondThumbnail = second.querySelector('img')!;
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    firstThumbnail.focus();
+    await fixture.whenStable();
+    expect(first.querySelector('figure')).not.toBeNull();
+
+    vi.useFakeTimers();
+    secondThumbnail.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    vi.advanceTimersByTime(99);
+    fixture.detectChanges();
+    expect(first.querySelector('figure')).not.toBeNull();
+    expect(second.querySelector('figure')).toBeNull();
+    vi.advanceTimersByTime(1);
+    fixture.detectChanges();
+    expect(first.querySelector('figure')).toBeNull();
+    expect(second.querySelector('figcaption')?.textContent).toContain('sunset.png');
+
+    firstThumbnail.blur();
+    fixture.detectChanges();
+    expect(second.querySelector('figure')).not.toBeNull();
+  });
+
   it('replaces a failed thumbnail with a file icon while leaving the download available', async () => {
     await showFiles([photo]);
     element.querySelector('img')!.dispatchEvent(new Event('error'));
@@ -461,6 +526,13 @@ describe('Download', () => {
     expect(downloadButton(photo.filename).disabled).toBe(false);
     expectBadge(photo.filename, 'Pending', 'warn');
     expect(element.querySelector('[role="alert"]')).toBeNull();
+
+    downloadButton(photo.filename).click();
+    http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['image']));
+    await fixture.whenStable();
+    expect(savedNames).toEqual([photo.filename]);
+    expect(element.querySelector('.pi-file')).not.toBeNull();
+    expectBadge(photo.filename, 'Completed', 'success');
   });
 
   it('tracks completion across separate downloads and resets only the file being downloaded again', async () => {

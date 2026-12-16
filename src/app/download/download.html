@@ -101,31 +101,20 @@
         (hidden)="downloadAllButton.el.nativeElement.querySelector('button')?.focus()"
       />
 
-      <ul aria-label="Downloadable files" class="m-0 list-none divide-y divide-surface-700 p-0">
+      <ul aria-label="Downloadable files" class="@container m-0 list-none divide-y divide-surface-700 p-0">
         @for (file of files; track file.encFilename) {
           <li
             [attr.aria-busy]="file.downloading"
             class="flex flex-col gap-4 p-4 sm:flex-row sm:items-center"
           >
             <div class="flex min-w-0 flex-1 items-center gap-4">
-              <div
-                class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-800"
-              >
-                @if (file.thumbnailSrc) {
-                  <img
-                    (error)="downloads.thumbnailFailed(file)"
-                    [src]="file.thumbnailSrc"
-                    alt=""
-                    class="size-full object-contain"
-                    decoding="async"
-                    height="64"
-                    loading="lazy"
-                    width="64"
-                  />
-                } @else {
-                  <i aria-hidden="true" class="pi pi-file text-2xl text-muted-color"></i>
-                }
-              </div>
+              <app-file-preview
+                [expiresAt]="file.expiresAt"
+                [filename]="file.filename"
+                [largeSrc]="file.thumbnailLargeSrc"
+                [size]="file.size"
+                [src]="file.thumbnailSrc"
+              />
               <div class="min-w-0 flex-1">
                 <p class="m-0 font-medium wrap-anywhere">{{ file.filename }}</p>
                 @if (file.expiresAt | date: 'MMM d, h:mm a'; as expiry) {
@@ -149,19 +138,22 @@
                   />
                 }
               </div>
-              <label class="relative flex size-10 shrink-0 items-center justify-center">
+              <label
+                class="relative flex size-(--p-button-icon-only-width) shrink-0 items-center justify-center"
+              >
                 <input
                   #selection
                   (change)="downloads.setSelected(file, selection.checked)"
                   [attr.aria-label]="'Include ' + file.filename + ' in downloads'"
                   [checked]="file.selected"
                   [disabled]="downloads.queuing()"
-                  class="peer size-5 cursor-pointer appearance-none rounded-full border-2 border-primary bg-transparent transition-colors checked:bg-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                  class="peer size-full cursor-pointer appearance-none rounded-full transition-colors enabled:hover:bg-(--p-button-text-primary-hover-background) enabled:active:bg-(--p-button-text-primary-active-background) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed"
                   type="checkbox"
                 />
                 <i
+                  [class]="file.selected ? 'pi-check-circle' : 'pi-circle-off'"
                   aria-hidden="true"
-                  class="pi pi-check pointer-events-none absolute hidden text-sm text-primary-contrast peer-checked:block peer-disabled:opacity-50"
+                  class="pi pointer-events-none absolute text-primary peer-disabled:opacity-50"
                 ></i>
               </label>
               <p-button

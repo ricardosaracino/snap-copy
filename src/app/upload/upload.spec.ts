@@ -275,8 +275,12 @@ describe('Upload', () => {
     );
   }
 
+  function removeButton(name: string): HTMLButtonElement {
+    return fileRow(name).querySelector<HTMLButtonElement>('button[aria-label^="Remove "]')!;
+  }
+
   function expectRemoveButton(name: string, state: { loading: boolean; disabled: boolean }): void {
-    const button = fileRow(name).querySelector<HTMLButtonElement>('button')!;
+    const button = removeButton(name);
     expect(button.getAttribute('aria-label')).toBe(`Remove ${name}`);
     expect(button.disabled).toBe(state.disabled);
     expect(button.querySelector('.p-button-loading-icon') !== null).toBe(state.loading);
@@ -469,7 +473,10 @@ describe('Upload', () => {
         static override createObjectURL = createObjectUrl;
       },
     );
-    const image = new File(['image'], 'photo.png', { type: 'image/png' });
+    const image = new File(['image'], 'photo.png', {
+      type: 'image/png',
+      lastModified: new Date(2026, 4, 12).getTime(),
+    });
     const document = new File(['document'], 'report.pdf', { type: 'application/pdf' });
     select(image, document);
     const request = uploadRequest(image.name);
@@ -477,23 +484,38 @@ describe('Upload', () => {
     await fixture.whenStable();
 
     expect(createObjectUrl).toHaveBeenCalledExactlyOnceWith(image);
-    expect(fileRow(image.name).querySelector('img')?.getAttribute('src')).toBe(
-      'blob:image-preview',
-    );
-    expect(fileRow(image.name).querySelector('img')?.getAttribute('alt')).toBe('');
+    const imagePreview = fileRow(image.name).querySelector('app-file-preview')!;
+    const thumbnail = imagePreview.querySelector('img')!;
+    expect(thumbnail.getAttribute('src')).toBe('blob:image-preview');
+    expect(thumbnail.alt).toBe('Preview of photo.png');
     expect(fileRow(image.name).querySelector('.pi-file')).toBeNull();
     expect(fileRow(document.name).querySelector('img')).toBeNull();
     expect(fileRow(document.name).querySelector('.pi-file')).not.toBeNull();
-    expect(fileRow(image.name).querySelector('button')?.disabled).toBe(true);
-    expect(fileRow(document.name).querySelector('button')?.disabled).toBe(true);
+    expect(removeButton(image.name).disabled).toBe(true);
+    expect(removeButton(document.name).disabled).toBe(true);
+    expect(imagePreview.querySelector('button')).toBeNull();
+    expect(fileRow(image.name).textContent).toContain('5 B');
+    vi.useFakeTimers();
+    thumbnail.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    vi.advanceTimersByTime(100);
+    fixture.detectChanges();
+    vi.useRealTimers();
+    const preview = imagePreview.querySelector('figure')!;
+    expect(preview.querySelector('img')?.getAttribute('src')).toBe('blob:image-preview');
+    const caption = preview.querySelector('figcaption')!;
+    expect(caption.textContent).toContain(image.name);
+    expect(caption.textContent).toContain('5 B');
+    expect(caption.textContent).toContain('Modified May 12, 2026');
+    thumbnail.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
     succeedRequest(request);
     await fixture.whenStable();
 
+    expect(imagePreview.querySelector('figure')).toBeNull();
     expect(fileRow(image.name).textContent).toContain('Completed');
     expect(fileRow(document.name).textContent).toContain('Pending');
-    expect(fileRow(image.name).querySelector('button')?.disabled).toBe(true);
-    expect(fileRow(document.name).querySelector('button')?.disabled).toBe(true);
+    expect(removeButton(image.name).disabled).toBe(true);
+    expect(removeButton(document.name).disabled).toBe(true);
 
     succeed(document);
     await fixture.whenStable();
@@ -503,8 +525,8 @@ describe('Upload', () => {
     );
     expect(fileRow(document.name).querySelector('.pi-file')).not.toBeNull();
     expect(fileRow(document.name).textContent).toContain('Completed');
-    expect(fileRow(image.name).querySelector('button')?.disabled).toBe(false);
-    expect(fileRow(document.name).querySelector('button')?.disabled).toBe(false);
+    expect(removeButton(image.name).disabled).toBe(false);
+    expect(removeButton(document.name).disabled).toBe(false);
     expect(createObjectUrl).toHaveBeenCalledOnce();
   });
 
@@ -537,16 +559,16 @@ describe('Upload', () => {
     expect(create).toHaveBeenCalledTimes(5);
     expect(fileRow(first.name).querySelector('img')?.src).toBe('blob:preview-3');
 
-    fileRow(second.name).querySelector('button')!.click();
+    removeButton(second.name).click();
     await fixture.whenStable();
     expect(revoke).toHaveBeenNthCalledWith(3, 'blob:preview-4');
-    fileRow(first.name).querySelector('button')!.click();
+    removeButton(first.name).click();
     http.expectOne(`/api/upload/${uuid}/YS5wbmc`).error(new ProgressEvent('error'));
     await fixture.whenStable();
     expect(revoke).toHaveBeenCalledTimes(3);
     expect(fileRow(first.name).querySelector('img')?.src).toBe('blob:preview-3');
 
-    fileRow(first.name).querySelector('button')!.click();
+    removeButton(first.name).click();
     http.expectOne(`/api/upload/${uuid}/YS5wbmc`).flush(null);
     expect(revoke).toHaveBeenNthCalledWith(4, 'blob:preview-3');
     fixture.destroy();

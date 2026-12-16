@@ -1,0 +1,22 @@
+.preview {
+  top: calc(-1 * var(--anchor));
+
+  // Let the space above the card shrink first so the image and caption stay in view.
+  &::before {
+    content: '';
+    height: max(0px, var(--anchor) - 0.5rem);
+  }
+}
+
+figure::before {
+  content: '';
+  position: absolute;
+  left: 1rem;
+  top: clamp(1.5rem, var(--anchor) + 2rem, 100% - 1.5rem);
+  width: 1rem;
+  height: 1rem;
+  background: inherit;
+  border: inherit;
+  border-width: 1px 0 0 1px;
+  transform: translate(-50%, -50%) rotate(-45deg);
+}

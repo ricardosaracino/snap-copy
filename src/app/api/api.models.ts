@@ -16,6 +16,7 @@ export interface FileListItem {
   /** ISO 8601 UTC timestamp when the file becomes eligible for cleanup. */
   expiresAt: string;
   thumbnailUrl: string | null;
+  thumbnailLargeUrl: string | null;
 }
 
 export interface ListFilesResponse {

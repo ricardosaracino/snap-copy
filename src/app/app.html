@@ -1,4 +1,7 @@
-<nav aria-label="Main navigation" class="flex shrink-0 items-center gap-3 bg-surface-900 p-3">
+<nav
+  aria-label="Main navigation"
+  class="z-1 flex shrink-0 items-center gap-3 bg-surface-900 p-3 shadow-[0_4px_12px] shadow-black/50 ring-1 ring-white/8"
+>
   <a aria-label="Home" class="shrink-0" href="/">
     <img alt="" height="32" src="icon.svg" width="32"/>
   </a>
@@ -40,7 +43,9 @@
   <router-outlet/>
 </main>
 
-<footer class="flex shrink-0 flex-wrap items-center gap-3 bg-surface-900 p-3">
+<footer
+  class="z-1 flex shrink-0 flex-wrap items-center gap-3 bg-surface-900 p-3 shadow-[0_-4px_12px] shadow-black/50 ring-1 ring-white/8"
+>
   <small class="hidden text-sm text-muted-color sm:block">© {{ year }} Ricardo Saracino</small>
 
   <div class="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-3">

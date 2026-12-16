@@ -1,4 +1,12 @@
-import { Component, computed, DestroyRef, inject, SecurityContext, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  SecurityContext,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { MessageService } from '@openng/optimus-ui/api';
 import { Badge } from '@openng/optimus-ui/badge';
@@ -13,6 +21,7 @@ import { Message } from '@openng/optimus-ui/message';
 import { ProgressBar } from '@openng/optimus-ui/progressbar';
 import { Toast } from '@openng/optimus-ui/toast';
 import { v4 as uuidv4 } from 'uuid';
+import { FilePreview } from '../file-preview/file-preview';
 import { FileSizePipe } from '../file-size-pipe';
 import { ShareDialog } from './share-dialog/share-dialog';
 import { uploadSignal } from './upload-signal';
@@ -28,7 +37,17 @@ interface PreviewFile extends File {
   selector: 'app-upload',
   styleUrl: './upload.scss',
   templateUrl: './upload.html',
-  imports: [Badge, Button, FileSizePipe, FileUpload, Message, ProgressBar, ShareDialog, Toast],
+  imports: [
+    Badge,
+    Button,
+    FilePreview,
+    FileSizePipe,
+    FileUpload,
+    Message,
+    ProgressBar,
+    ShareDialog,
+    Toast,
+  ],
   providers: [MessageService],
 })
 export class Upload {

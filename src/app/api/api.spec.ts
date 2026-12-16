@@ -72,6 +72,7 @@ describe('Api', () => {
           size: 0,
           expiresAt: '2026-12-15T14:30:00.000Z',
           thumbnailUrl: null,
+          thumbnailLargeUrl: null,
         },
         {
           encFilename: 'cGhvdG8ucG5n',
@@ -79,6 +80,7 @@ describe('Api', () => {
           size: 16384,
           expiresAt: '2026-12-15T14:45:12.345Z',
           thumbnailUrl: `/thumbnail/${encodedUuid}/cGhvdG8ucG5n`,
+          thumbnailLargeUrl: `/thumbnail/large/${encodedUuid}/cGhvdG8ucG5n`,
         },
         {
           encFilename,
@@ -86,6 +88,7 @@ describe('Api', () => {
           size: 5 * 1024 ** 3,
           expiresAt: '2026-12-15T15:00:00.000Z',
           thumbnailUrl: null,
+          thumbnailLargeUrl: null,
         },
       ],
     },

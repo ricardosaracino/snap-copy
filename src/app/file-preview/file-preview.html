@@ -1,0 +1,56 @@
+@if (thumbnail(); as image) {
+  <img
+    #thumb
+    (blur)="close()"
+    (error)="thumbnail.set(null)"
+    (focus)="thumb.matches(':focus-visible') && open()"
+    (pointerenter)="$event.pointerType !== 'touch' && scheduleOpen()"
+    (pointerleave)="$event.pointerType !== 'touch' && scheduleClose()"
+    [alt]="'Preview of ' + filename()"
+    [src]="image"
+    class="size-full min-h-0 rounded-lg object-contain focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+    decoding="async"
+    draggable="false"
+    height="64"
+    loading="lazy"
+    tabindex="0"
+    width="64"
+  />
+} @else {
+  <i aria-hidden="true" class="pi pi-file text-2xl text-muted-color"></i>
+}
+
+@if (panel(); as placement) {
+  <div
+    [style.--anchor.px]="placement.anchor"
+    [style.height.px]="placement.height"
+    class="preview pointer-events-none absolute left-full z-20 flex flex-col pl-4"
+  >
+    <figure
+      [style.max-height.px]="placement.height"
+      class="m-0 flex w-100 max-w-[calc(100cqw-6rem)] shrink-0 flex-col rounded-2xl border border-surface-600 bg-surface-800 p-2 shadow-2xl"
+    >
+      <img
+        (error)="previewFailed()"
+        [alt]="filename()"
+        [src]="previewSrc()"
+        class="relative aspect-[auto_1] max-h-100 min-h-0 w-full rounded-xl bg-surface-950 object-contain"
+        decoding="async"
+        draggable="false"
+      />
+      <figcaption class="flex shrink-0 flex-col gap-1 px-1 pt-2 pb-1 @sm:px-2 @sm:pt-3 @sm:pb-2">
+        <span class="line-clamp-2 font-semibold wrap-anywhere">{{ filename() }}</span>
+        <div class="flex flex-wrap justify-between gap-x-3 text-sm text-muted-color">
+          <span>{{ size() | fileSize }}</span>
+          @if (expiresAt(); as expiry) {
+            <span>
+              Expires <time [attr.datetime]="expiry">{{ expiry | date: 'MMM d, h:mm a' }}</time>
+            </span>
+          } @else if (lastModified() !== undefined) {
+            <span>Modified {{ lastModified() | date: 'mediumDate' }}</span>
+          }
+        </div>
+      </figcaption>
+    </figure>
+  </div>
+}

@@ -6,8 +6,9 @@ import { Api } from '../api/api';
 import { FileListItem } from '../api/api.models';
 import { Transfer, transferProgress } from '../transfer-progress';
 
-interface DownloadItem extends Omit<FileListItem, 'thumbnailUrl'> {
+interface DownloadItem extends Omit<FileListItem, 'thumbnailUrl' | 'thumbnailLargeUrl'> {
   readonly thumbnailSrc: string | null;
+  readonly thumbnailLargeSrc: string | null;
   readonly selected: boolean;
   readonly downloaded: boolean;
 
@@ -35,8 +36,6 @@ export interface DownloadSignal {
   downloadAll(): void;
 
   retryFailed(): void;
-
-  thumbnailFailed(file: DownloadItem): void;
 }
 
 interface DownloadState {
@@ -110,9 +109,10 @@ export function downloadSignal(uuid: string): DownloadSignal {
       next: ({ files }) =>
         state.update((current) => ({
           ...current,
-          files: files.map(({ thumbnailUrl, ...file }) => ({
+          files: files.map(({ thumbnailUrl, thumbnailLargeUrl, ...file }) => ({
             ...file,
             thumbnailSrc: thumbnailUrl ? api.thumbnailUrl(thumbnailUrl) : null,
+            thumbnailLargeSrc: thumbnailLargeUrl ? api.thumbnailUrl(thumbnailLargeUrl) : null,
             selected: true,
             downloaded: false,
             queued: false,
@@ -317,20 +317,6 @@ export function downloadSignal(uuid: string): DownloadSignal {
     startDownloads((file) => file.failed);
   }
 
-  function thumbnailFailed(file: DownloadItem): void {
-
-    if (destroyRef.destroyed) {
-      return;
-    }
-
-    state.update((current) => ({
-      ...current,
-      files: current.files.map((entry) =>
-        entry.encFilename === file.encFilename ? { ...entry, thumbnailSrc: null } : entry,
-      ),
-    }));
-  }
-
   return {
     files,
     selectedCount: computed(() => counts().selected),
@@ -347,7 +333,6 @@ export function downloadSignal(uuid: string): DownloadSignal {
     download,
     downloadAll,
     retryFailed,
-    thumbnailFailed,
   };
 }
 

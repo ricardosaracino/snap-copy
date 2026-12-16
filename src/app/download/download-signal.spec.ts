@@ -16,6 +16,7 @@ describe('downloadSignal', () => {
     size: 100,
     expiresAt: '2026-12-15T14:45:12.345Z',
     thumbnailUrl: '/thumbnail/group%2Fone/cGhvdG8ucG5n',
+    thumbnailLargeUrl: '/thumbnail/large/group%2Fone/cGhvdG8ucG5n',
   };
   const report: FileListItem = {
     encFilename: 'csOpc3Vtw6kg5YyXLnBkZg',
@@ -23,6 +24,7 @@ describe('downloadSignal', () => {
     size: 300,
     expiresAt: '2026-12-15T15:00:00.000Z',
     thumbnailUrl: null,
+    thumbnailLargeUrl: null,
   };
   const batchFiles = Array.from({ length: 6 }, (_, index) => ({
     ...report,
@@ -117,52 +119,9 @@ describe('downloadSignal', () => {
     http.expectOne(`${prefix}/download/group%2Fone`).flush({ files: [photo, report] });
 
     expect(downloads.files()[0].thumbnailSrc).toBe(`${prefix}${photo.thumbnailUrl}`);
+    expect(downloads.files()[0].thumbnailLargeSrc).toBe(`${prefix}${photo.thumbnailLargeUrl}`);
     expect(downloads.files()[1].thumbnailSrc).toBeNull();
-  });
-
-  it('marks a broken thumbnail unavailable without losing the downloadable file', () => {
-    loadFiles();
-    downloads.thumbnailFailed(downloads.files()[0]);
-
-    expect(downloads.failedCount()).toBe(0);
-    expect(downloads.files()[0]).toMatchObject({
-      filename: photo.filename,
-      thumbnailSrc: null,
-      failed: false,
-    });
-    downloads.download(downloads.files()[0]);
-    http.expectOne(`${listUrl}/${photo.encFilename}`).flush(new Blob(['image']));
-    expect(saved[0].filename).toBe(photo.filename);
-  });
-
-  it.each(['success', 'failure'] as const)(
-    'preserves thumbnail changes made during a download after %s',
-    (outcome) => {
-      loadFiles([photo]);
-      const file = downloads.files()[0];
-      downloads.download(file);
-      downloads.thumbnailFailed(file);
-      const request = http.expectOne(`${listUrl}/${photo.encFilename}`);
-      if (outcome === 'success') {
-        request.flush(new Blob(['photo']));
-      } else {
-        request.error(new ProgressEvent('error'));
-        http.expectOne(`${listUrl}/${photo.encFilename}`).error(new ProgressEvent('error'));
-      }
-
-      expect(downloads.files()[0].thumbnailSrc).toBeNull();
-      expect(downloads.files()[0].queued).toBe(false);
-    },
-  );
-
-  it('ignores thumbnail failures after destruction', () => {
-    loadFiles([photo]);
-    const previous = downloads.files()[0];
-    TestBed.resetTestingModule();
-    downloads.thumbnailFailed(previous);
-
-    expect(downloads.files()[0].thumbnailSrc).toBe(previous.thumbnailSrc);
-    http.expectNone(() => true);
+    expect(downloads.files()[1].thumbnailLargeSrc).toBeNull();
   });
 
   it('loads an empty list without an error', () => {
