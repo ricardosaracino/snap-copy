@@ -19,3 +19,33 @@ body {
   font-family: var(--font-sans);
   line-height: 1.5;
 }
+
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  main,
+  .p-dialog-content,
+  textarea {
+    $thumb-color: var(--p-surface-500, #71717a);
+
+    // Standard scrollbar properties override the pseudo-element styles in Chromium.
+    @supports not selector(::-webkit-scrollbar) {
+      scrollbar-width: thin;
+      scrollbar-color: $thumb-color transparent;
+    }
+
+    &::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      border: 3px solid transparent;
+      border-radius: 999px;
+      background: $thumb-color padding-box;
+    }
+
+    &::-webkit-scrollbar-thumb:hover,
+    &::-webkit-scrollbar-thumb:active {
+      background-color: var(--p-primary-color, #e879f9);
+    }
+  }
+}
