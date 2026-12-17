@@ -39,7 +39,7 @@ function elementsIn(root) {
 function validateHtml(html, filename) {
 
   // Parse only for validation. Serializing or rewriting the HTML can alter hydration markup.
-  const dom = new JSDOM(html, {includeNodeLocations: true});
+  const dom = new JSDOM(html, { includeNodeLocations: true });
 
   let inlineScriptCount = 0;
 
@@ -132,7 +132,7 @@ export async function validateCsp(browserDirectory) {
     })),
   );
 
-  const counts = inputs.map(({filename, html}) => validateHtml(html, filename));
+  const counts = inputs.map(({ filename, html }) => validateHtml(html, filename));
 
   return {
     entryPointCount: inputs.length,
@@ -141,9 +141,11 @@ export async function validateCsp(browserDirectory) {
 }
 
 if (import.meta.main) {
-  const browserDirectory = fileURLToPath(new URL('../dist/snap-copy/browser/', import.meta.url));
+  const browserDirectory = fileURLToPath(
+    new URL('../dist/snap-copy-web/browser/', import.meta.url),
+  );
 
-  const {entryPointCount, inlineScriptCount} = await validateCsp(browserDirectory);
+  const { entryPointCount, inlineScriptCount } = await validateCsp(browserDirectory);
 
   console.log(
     `CSP: validated ${entryPointCount} HTML entrypoints and ${inlineScriptCount} inline scripts with nonce placeholders.`,

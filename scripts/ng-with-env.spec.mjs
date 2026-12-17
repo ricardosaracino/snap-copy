@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
-import {copyFile, mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {basename, dirname, join, resolve} from 'node:path';
-import {afterEach, beforeEach, test} from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+import { afterEach, beforeEach, test } from 'node:test';
 
 let fixtureRoot;
 
 beforeEach(async () => {
-  fixtureRoot = await mkdtemp(join(tmpdir(), 'snap-copy-env-'));
+  fixtureRoot = await mkdtemp(join(tmpdir(), 'snap-copy-web-env-'));
   await mkdir(join(fixtureRoot, 'scripts'));
   await copyFile(
     new URL('./ng-with-env.mjs', import.meta.url),
     join(fixtureRoot, 'scripts', 'ng.mjs'),
   );
   const cliDirectory = join(fixtureRoot, 'node_modules', '@angular', 'cli', 'bin');
-  await mkdir(cliDirectory, {recursive: true});
+  await mkdir(cliDirectory, { recursive: true });
   await writeFile(
     join(cliDirectory, 'ng.js'),
     `process.stdout.write(JSON.stringify(process.argv.slice(2)));
@@ -28,12 +28,12 @@ if (process.argv.includes('--fail')) {
 
 afterEach(async () => {
   assert.equal(dirname(resolve(fixtureRoot)), resolve(tmpdir()));
-  assert.ok(basename(fixtureRoot).startsWith('snap-copy-env-'));
-  await rm(fixtureRoot, {recursive: true, force: true});
+  assert.ok(basename(fixtureRoot).startsWith('snap-copy-web-env-'));
+  await rm(fixtureRoot, { recursive: true, force: true });
 });
 
 function runCli(args = ['build'], apiBaseUrl) {
-  const env = {...process.env};
+  const env = { ...process.env };
   delete env.API_BASE_URL;
   if (apiBaseUrl !== undefined) {
     env.API_BASE_URL = apiBaseUrl;
@@ -45,7 +45,7 @@ function runCli(args = ['build'], apiBaseUrl) {
     env,
     encoding: 'utf8',
   });
-  return {...result, startedAt, finishedAt: Date.now()};
+  return { ...result, startedAt, finishedAt: Date.now() };
 }
 
 function cliArguments(result) {

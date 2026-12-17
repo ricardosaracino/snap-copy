@@ -26,4 +26,20 @@ describe('PrivacyPolicyContent', () => {
       6,
     );
   });
+
+  it('renders the date, separate paragraphs and inline email without Markdown syntax', () => {
+    const time = element.querySelector('time')!;
+    expect(time.textContent).toBe(
+      new Date(time.dateTime).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' }),
+    );
+    const storage = element.querySelectorAll('[aria-labelledby="policy-retention"] p');
+    expect(storage).toHaveLength(2);
+    expect(storage[0].textContent).toContain('Files and generated previews');
+    expect(storage[1].textContent).toContain('You can remove uploaded files');
+
+    const contact = element.querySelector('[aria-labelledby="policy-contact"] p')!;
+    expect(contact.textContent.replace(/\s+/g, ' ')).toContain(
+      'email support@snapcopy.cc. Updates to this policy',
+    );
+  });
 });

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import {mkdir, mkdtemp, readdir, readFile, rm, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {basename, dirname, join, resolve} from 'node:path';
-import {afterEach, beforeEach, test} from 'node:test';
-import {CSP_NONCE_PLACEHOLDER, validateCsp} from './validate-csp.mjs';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+import { afterEach, beforeEach, test } from 'node:test';
+import { CSP_NONCE_PLACEHOLDER, validateCsp } from './validate-csp.mjs';
 
 let browserDirectory;
 const nonce = `nonce="${CSP_NONCE_PLACEHOLDER}"`;
@@ -11,7 +11,7 @@ const root = `<app-root ngCspNonce="${CSP_NONCE_PLACEHOLDER}"></app-root>`;
 const shell = `<!doctype html><html><head><base href="/"></head><body>${root}</body></html>`;
 
 beforeEach(async () => {
-  browserDirectory = await mkdtemp(join(tmpdir(), 'snap-copy-csp-'));
+  browserDirectory = await mkdtemp(join(tmpdir(), 'snap-copy-web-csp-'));
   await writeFile(join(browserDirectory, 'index.html'), shell);
   await writeFile(join(browserDirectory, 'index.csr.html'), shell);
   await mkdir(join(browserDirectory, 'privacy-policy'));
@@ -20,12 +20,12 @@ beforeEach(async () => {
 
 afterEach(async () => {
   assert.equal(dirname(resolve(browserDirectory)), resolve(tmpdir()));
-  assert.ok(basename(browserDirectory).startsWith('snap-copy-csp-'));
-  await rm(browserDirectory, {recursive: true, force: true});
+  assert.ok(basename(browserDirectory).startsWith('snap-copy-web-csp-'));
+  await rm(browserDirectory, { recursive: true, force: true });
 });
 
 async function snapshot() {
-  const entries = await readdir(browserDirectory, {recursive: true, withFileTypes: true});
+  const entries = await readdir(browserDirectory, { recursive: true, withFileTypes: true });
   const filenames = entries
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name))
@@ -98,7 +98,7 @@ for (const filename of ['index.html', 'index.csr.html', 'privacy-policy/index.ht
     await rm(join(browserDirectory, filename));
     const before = await snapshot();
 
-    await assert.rejects(validateCsp(browserDirectory), {code: 'ENOENT'});
+    await assert.rejects(validateCsp(browserDirectory), { code: 'ENOENT' });
 
     assert.deepEqual(await snapshot(), before);
   });

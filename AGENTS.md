@@ -1,4 +1,4 @@
-# Agent instructions for SnapCopy
+# Agent instructions for Snap Copy Web
 
 These instructions apply throughout this repository. Follow the project configuration for formatting
 and the Angular guidance below when adding or changing application code.

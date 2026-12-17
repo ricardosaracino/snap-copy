@@ -4,6 +4,7 @@ import { Meta, Title } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { appConfig } from '../app.config';
+import { policy } from './policy-document';
 import { PrivacyPolicy } from './privacy-policy';
 
 describe('PrivacyPolicy', () => {
@@ -21,7 +22,7 @@ describe('PrivacyPolicy', () => {
 
     expect(TestBed.inject(Router).url).toBe('/privacy-policy');
     expect(element.querySelector('h1')?.textContent?.trim()).toBe('Privacy Policy');
-    expect(element.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-04');
+    expect(element.querySelector('time')?.getAttribute('datetime')).toBe(policy.date);
     expect(element.querySelectorAll('section')).toHaveLength(6);
     expect(element.querySelector<HTMLAnchorElement>('a')?.getAttribute('href')).toBe(
       'mailto:support@snapcopy.cc',

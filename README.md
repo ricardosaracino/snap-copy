@@ -1,15 +1,17 @@
-# Snap Copy UI
+# Snap Copy Web
 
 **[Open Snap Copy](https://snapcopy.cc/)** · [Setup](#getting-started) ·
 [Checks](#commands-and-checks) · [File transfers](#application-behavior) ·
-[API configuration](#api-configuration) · [Deployment](#build-and-deployment)
+[API configuration](#api-configuration) · [Deployment](#build-and-deployment) ·
+[Privacy Policy](#privacy-policy) · [License](#license)
 
 Snap Copy lets you share files between devices with a download link or QR code. Choose your files
 or drop them onto the page. Once a file uploads successfully, open **Share** and scan the code
 or open the link on another device. You don't need an account. Anyone with the sharing link can
 access the files while they're available.
 
-This is the Angular 22 frontend, built with TypeScript 6, RxJS, Tailwind CSS 4, SCSS, and Optimus UI.
+`snap-copy-web` is the Angular 22 frontend for Snap Copy. It uses TypeScript 6, RxJS, Tailwind CSS 4,
+SCSS, and Optimus UI.
 The separate [Snap Copy API](https://github.com/ricardosaracino/snap-copy-api) handles storage,
 previews, support email, and cleanup. Its default cleanup window is about an hour.
 
@@ -195,9 +197,13 @@ closes and a toast confirms it. Closing the dialog resets the form.
 [emailSignal](src/app/email/email-signal.ts) tracks sending state and doesn't retry automatically.
 You can also open the About and Privacy Policy dialogs from the header.
 The same privacy policy is available as a standalone page at
-[`/privacy-policy`](https://snapcopy.cc/privacy-policy). Both views share
-[PrivacyPolicyContent](src/app/privacy-policy/privacy-policy-content/privacy-policy-content.ts),
-so policy updates appear in the page and dialog together.
+[`/privacy-policy`](https://snapcopy.cc/privacy-policy). Edit [PRIVACY.md](PRIVACY.md) to update both
+views. Angular bundles the file at build time so the prerendered page includes the full policy and
+the dialog opens without an extra request.
+
+Use a single `#` title, a `Last updated: YYYY-MM-DD` line, `##` section headings, blank lines between
+paragraphs and `<support@snapcopy.cc>` for the email link. Keep the `<!-- #id -->` comments when
+renaming sections so existing links still work. New sections get an ID from their heading.
 
 ## API configuration
 
@@ -350,8 +356,8 @@ For Play-distributed builds, use the **App signing key certificate** fingerprint
 See [Android's website association requirements](https://developer.android.com/training/app-links/configure-assetlinks).
 
 The existing asset configuration copies the association to
-`dist/snap-copy/browser/.well-known/assetlinks.json`. Deploy the complete browser output, including
-the hidden `.well-known` directory, and merge the exact Nginx location below into the site
+`dist/snap-copy-web/browser/.well-known/assetlinks.json`. Deploy the complete browser output,
+including the hidden `.well-known` directory, and merge the exact Nginx location below into the site
 configuration. Validate and reload Nginx as described in [Verify and roll back](#verify-and-roll-back).
 The public HTTPS URL must return HTTP 200 with `Content-Type: application/json` directly, without
 redirects, authentication, or an HTML challenge. The location returns HTTP 404 if the file is missing.
@@ -374,9 +380,9 @@ and the entry's URL. Validate the document against the `ArdManifest` definition 
 the schema's default root validates a single entry instead of a complete manifest.
 
 The existing asset configuration copies the manifest to
-`dist/snap-copy/browser/.well-known/ard.json`. All generated HTML entrypoints retain the discovery
-link. Deploy the complete browser output and use the Nginx location below to serve the manifest as
-JSON, with HTTP 404 if the file is missing.
+`dist/snap-copy-web/browser/.well-known/ard.json`. All generated HTML entrypoints retain the
+discovery link. Deploy the complete browser output and use the Nginx location below to serve the
+manifest as JSON, with HTTP 404 if the file is missing.
 
 ### LLM content guide
 
@@ -392,13 +398,13 @@ when the service changes. Use absolute public HTTPS URLs and update them if the 
 Check its Markdown formatting with
 `npx --no-install prettier --parser markdown --check public/llms.txt`.
 
-The existing asset configuration copies the guide to `dist/snap-copy/browser/llms.txt`. Deploy the
-complete browser output and use the Nginx location below to serve the guide as UTF-8 plain text,
-with HTTP 404 if the file is missing.
+The existing asset configuration copies the guide to `dist/snap-copy-web/browser/llms.txt`. Deploy
+the complete browser output and use the Nginx location below to serve the guide as UTF-8 plain
+text, with HTTP 404 if the file is missing.
 
 ## Build and deployment
 
-`npm run build` writes the production static site to `dist/snap-copy/browser/`.
+`npm run build` writes the production static site to `dist/snap-copy-web/browser/`.
 The `postbuild` step runs [validate-csp.mjs](scripts/validate-csp.mjs). It checks all three HTML
 entrypoints without rewriting them or creating extra JavaScript files. Angular's small event-replay
 and stylesheet-activation scripts stay inline, in their generated execution order, so rendering
@@ -438,7 +444,7 @@ so use the map URL referenced by the currently deployed bundle when investigatin
 details at [https://snapcopy.cc/.well-known/security.txt](https://snapcopy.cc/.well-known/security.txt)
 using the [RFC 9116 format](https://www.rfc-editor.org/rfc/rfc9116.html). Send reports in English to
 `support@snapcopy.cc`. Angular's existing asset configuration copies the file to
-`dist/snap-copy/browser/.well-known/security.txt` during the build.
+`dist/snap-copy-web/browser/.well-known/security.txt` during the build.
 
 Review the contact details and renew the file before its `Expires` timestamp. Set the new expiry
 less than one year into the future, then rebuild and deploy. Update `Canonical` if the public domain
@@ -451,12 +457,12 @@ repository root after applying the one-time Nginx configuration below. Later rel
 need the static-file copy; they don't need an Nginx edit or reload. Run each command separately and
 continue only if it succeeds:
 
-| Task                 | Command                                                                      |
-|----------------------|------------------------------------------------------------------------------|
-| Install dependencies | `npm ci`                                                                     |
-| Build for production | `npm run build`                                                              |
-| Clear deployed files | `ssh root@ssh.snapcopy.cc 'find /var/www/snapcopy/ui -mindepth 1 -delete'`   |
-| Upload the build     | `scp -r dist/snap-copy/browser/. root@ssh.snapcopy.cc:/var/www/snapcopy/ui/` |
+| Task                 | Command                                                                          |
+|----------------------|----------------------------------------------------------------------------------|
+| Install dependencies | `npm ci`                                                                         |
+| Build for production | `npm run build`                                                                  |
+| Clear deployed files | `ssh root@ssh.snapcopy.cc 'find /var/www/snapcopy/ui -mindepth 1 -delete'`       |
+| Upload the build     | `scp -r dist/snap-copy-web/browser/. root@ssh.snapcopy.cc:/var/www/snapcopy/ui/` |
 
 The SSH command clears everything inside the destination, including hidden files, but keeps the
 directory itself. Keep a copy of the previous complete browser build so you can roll back. The site
@@ -758,8 +764,9 @@ origin compression; public responses may use gzip, Brotli, or Zstandard.
 Check the cache rules using the same browser build that is currently deployed:
 
 ```bash
-for asset in dist/snap-copy/browser/*.js dist/snap-copy/browser/*.css dist/snap-copy/browser/media/*; do
-  asset_path=${asset#dist/snap-copy/browser/}
+browser_dir=dist/snap-copy-web/browser
+for asset in "$browser_dir"/*.js "$browser_dir"/*.css "$browser_dir"/media/*; do
+  asset_path=${asset#"$browser_dir"/}
   curl --fail --silent --show-error --max-time 30 --dump-header - --output /dev/null \
     "https://snapcopy.cc/$asset_path"
 done
@@ -893,7 +900,7 @@ download page. See [Android's App Links verification guide](https://developer.an
 Check the JavaScript source maps using the same local build that was deployed:
 
 ```bash
-for map_path in dist/snap-copy/browser/*.js.map; do
+for map_path in dist/snap-copy-web/browser/*.js.map; do
   curl --fail --silent --show-error --max-time 30 --dump-header - --output /dev/null \
     "https://snapcopy.cc/${map_path##*/}"
 done
@@ -922,9 +929,14 @@ configuration, run `nginx -t`, and reload only if it passes. Purge affected Clou
 and verify their public headers. A rollback cannot shorten cache lifetimes already stored in
 visitors' browsers; changed asset content must continue to use new hashed filenames.
 
+## Privacy Policy
+
+The [Snap Copy Privacy Policy](PRIVACY.md) explains who can access shared files, how long
+Snap Copy stores them, and how it handles support messages.
+
 ## License
 
-Snap Copy is licensed under the [MIT License](LICENSE).
+Snap Copy Web is licensed under the [MIT License](LICENSE).
 
 Copyright (c) 2026 Ricardo Saracino.
 

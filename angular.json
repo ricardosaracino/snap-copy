@@ -9,7 +9,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "snap-copy": {
+    "snap-copy-web": {
       "projectType": "application",
       "schematics": {
         "@schematics/angular:component": {
@@ -89,10 +89,10 @@
           },
           "configurations": {
             "production": {
-              "buildTarget": "snap-copy:build:production"
+              "buildTarget": "snap-copy-web:build:production"
             },
             "development": {
-              "buildTarget": "snap-copy:build:development"
+              "buildTarget": "snap-copy-web:build:development"
             }
           },
           "defaultConfiguration": "development"

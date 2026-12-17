@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { appConfig } from '../app.config';
+import { policy } from '../privacy-policy/policy-document';
 import { PrivacyStatement } from './privacy-statement';
 
 describe('PrivacyStatement', () => {
@@ -20,7 +21,7 @@ describe('PrivacyStatement', () => {
   afterEach(() => fixture.destroy());
 
   it('provides dated, labeled sections for the privacy policy', () => {
-    expect(element.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-04');
+    expect(element.querySelector('time')?.getAttribute('datetime')).toBe(policy.date);
     expect(
       Array.from(element.querySelectorAll('section'), (section) =>
         section.querySelector(`#${section.getAttribute('aria-labelledby')}`)?.textContent?.trim(),
