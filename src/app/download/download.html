@@ -117,13 +117,7 @@
               />
               <div class="min-w-0 flex-1">
                 <p class="m-0 font-medium wrap-anywhere">{{ file.filename }}</p>
-                @if (file.expiresAt | date: 'MMM d, h:mm a'; as expiry) {
-                  <p class="mt-1 text-sm text-muted-color">
-                    Expires
-                    <time [attr.datetime]="file.expiresAt">{{ expiry }}</time>
-                  </p>
-                }
-                <p class="mt-1 text-sm text-muted-color">{{ file.size | fileSize }}</p>
+                <app-file-metadata [expiresAt]="file.expiresAt" [size]="file.size" class="mt-1"/>
               </div>
             </div>
 

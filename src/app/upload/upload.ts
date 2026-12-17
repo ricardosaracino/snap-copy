@@ -7,6 +7,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { MessageService } from '@openng/optimus-ui/api';
 import { Badge } from '@openng/optimus-ui/badge';
@@ -20,9 +21,11 @@ import {
 import { Message } from '@openng/optimus-ui/message';
 import { ProgressBar } from '@openng/optimus-ui/progressbar';
 import { Toast } from '@openng/optimus-ui/toast';
+import { catchError, EMPTY, map, Subject, switchMap } from 'rxjs';
 import { v4 as uuidv4 } from 'uuid';
+import { Api } from '../api/api';
+import { FileMetadata } from '../file-metadata/file-metadata';
 import { FilePreview } from '../file-preview/file-preview';
-import { FileSizePipe } from '../file-size-pipe';
 import { ShareDialog } from './share-dialog/share-dialog';
 import { uploadSignal } from './upload-signal';
 
@@ -40,8 +43,8 @@ interface PreviewFile extends File {
   imports: [
     Badge,
     Button,
+    FileMetadata,
     FilePreview,
-    FileSizePipe,
     FileUpload,
     Message,
     ProgressBar,
@@ -56,8 +59,33 @@ export class Upload {
 
   protected readonly upload = uploadSignal(this.uuid);
 
+  private readonly api = inject(Api);
+
+  private readonly refreshExpiries = new Subject<void>();
+
+  // Only the listing includes expiry times. Match each one to the upload that requested it.
+  private readonly expiries = toSignal(
+    this.refreshExpiries.pipe(
+      switchMap(() => {
+
+        const results = this.upload.results();
+
+        return this.api.listFiles(this.uuid).pipe(
+          map(({ files }) => {
+
+            const byToken = new Map(files.map((file) => [file.encFilename, file.expiresAt]));
+
+            return new WeakMap(results.map((result) => [result, byToken.get(result.encFilename)]));
+          }),
+          catchError(() => EMPTY),
+        );
+      }),
+    ),
+  );
+
   protected readonly completedFiles = computed(
-    () => new Set(this.upload.results().map((result) => result.file)),
+    () =>
+      new Map(this.upload.results().map((result) => [result.file, this.expiries()?.get(result)])),
   );
 
   protected readonly failedFiles = computed(
@@ -273,6 +301,10 @@ export class Upload {
 
       if (this.upload.uploading()) {
         return;
+      }
+
+      if (this.uploadedCount > 0) {
+        this.refreshExpiries.next();
       }
 
       if (this.upload.uploaded()) {

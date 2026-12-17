@@ -4,6 +4,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { MessageService } from '@openng/optimus-ui/api';
 import { FileUpload } from '@openng/optimus-ui/fileupload';
+import { of, throwError } from 'rxjs';
+import { Api } from '../api/api';
 import { appConfig } from '../app.config';
 import { Upload } from './upload';
 
@@ -37,6 +39,7 @@ describe('Upload', () => {
       providers: [...appConfig.providers, provideHttpClientTesting()],
     }).compileComponents();
     http = TestBed.inject(HttpTestingController);
+    vi.spyOn(TestBed.inject(Api), 'listFiles').mockReturnValue(of({ files: [] }));
     await createUpload();
   });
 
@@ -465,6 +468,18 @@ describe('Upload', () => {
     );
   });
 
+  it('keeps uploaded files available when expiry times cannot be loaded', async () => {
+    vi.mocked(TestBed.inject(Api).listFiles).mockReturnValueOnce(throwError(() => new Error()));
+    const file = new File([], 'empty.txt');
+    select(file);
+    succeed(file);
+    await fixture.whenStable();
+
+    expect(fileRow(file.name).querySelector('app-file-metadata')?.textContent?.trim()).toBe('0 B');
+    expectBadge(file.name, 'Completed', 'success');
+    expect(shareButton().disabled).toBe(false);
+  });
+
   it('keeps image previews alongside file icons as a mixed selection completes', async () => {
     const createObjectUrl = vi.fn(() => 'blob:image-preview');
     vi.stubGlobal(
@@ -473,10 +488,7 @@ describe('Upload', () => {
         static override createObjectURL = createObjectUrl;
       },
     );
-    const image = new File(['image'], 'photo.png', {
-      type: 'image/png',
-      lastModified: new Date(2026, 4, 12).getTime(),
-    });
+    const image = new File(['image'], 'photo.png', { type: 'image/png' });
     const document = new File(['document'], 'report.pdf', { type: 'application/pdf' });
     select(image, document);
     const request = uploadRequest(image.name);
@@ -504,8 +516,7 @@ describe('Upload', () => {
     expect(preview.querySelector('img')?.getAttribute('src')).toBe('blob:image-preview');
     const caption = preview.querySelector('figcaption')!;
     expect(caption.textContent).toContain(image.name);
-    expect(caption.textContent).toContain('5 B');
-    expect(caption.textContent).toContain('Modified May 12, 2026');
+    expect(caption.querySelector('app-file-metadata')?.textContent?.trim()).toBe('5 B');
     thumbnail.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
     succeedRequest(request);
@@ -517,9 +528,37 @@ describe('Upload', () => {
     expect(removeButton(image.name).disabled).toBe(true);
     expect(removeButton(document.name).disabled).toBe(true);
 
+    const listFiles = vi.mocked(TestBed.inject(Api).listFiles);
+    expect(listFiles).not.toHaveBeenCalled();
+    const expiresAt = new Date(2026, 11, 17, 16, 34).toISOString();
+    listFiles.mockReturnValueOnce(
+      of({
+        files: [
+          {
+            encFilename: 'cGhvdG8ucG5n',
+            filename: image.name,
+            size: image.size,
+            expiresAt,
+            thumbnailUrl: null,
+            thumbnailLargeUrl: null,
+          },
+        ],
+      }),
+    );
     succeed(document);
     await fixture.whenStable();
 
+    expect(listFiles).toHaveBeenCalledExactlyOnceWith(uuid);
+    const details = /5 B\s+· Expires Dec 17, 4:34 PM/;
+    expect(fileRow(image.name).textContent).toMatch(details);
+    expect(fileRow(document.name).querySelector('time')).toBeNull();
+    vi.useFakeTimers();
+    thumbnail.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    vi.advanceTimersByTime(100);
+    fixture.detectChanges();
+    vi.useRealTimers();
+    expect(imagePreview.querySelector('figcaption')?.textContent).toMatch(details);
+    expect(imagePreview.querySelector('time')?.dateTime).toBe(expiresAt);
     expect(fileRow(image.name).querySelector('img')?.getAttribute('src')).toBe(
       'blob:image-preview',
     );

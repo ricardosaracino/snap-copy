@@ -92,20 +92,21 @@
         <div class="p-fileupload-file-list @container">
           @for (file of displayFiles(); track file) {
             @let completed = completedFiles().has(file);
+            @let expiresAt = completedFiles().get(file);
             @let failed = failedFiles().has(file);
             <div
               class="p-fileupload-file flex-col flex-nowrap items-stretch sm:flex-row sm:items-center"
             >
               <div class="flex min-w-0 flex-1 items-center gap-4">
                 <app-file-preview
+                  [expiresAt]="expiresAt"
                   [filename]="file.name"
-                  [lastModified]="file.lastModified"
                   [size]="file.size"
                   [src]="file.type.startsWith('image/') ? file.objectURL : null"
                 />
                 <div class="min-w-0 flex-1">
                   <p class="m-0 font-medium wrap-anywhere">{{ file.name }}</p>
-                  <p class="mt-1 text-sm text-muted-color">{{ file.size | fileSize }}</p>
+                  <app-file-metadata [expiresAt]="expiresAt" [size]="file.size" class="mt-1"/>
                 </div>
               </div>
               <div class="flex shrink-0 items-center gap-4 self-end sm:self-auto">
@@ -130,7 +131,7 @@
                   [rounded]="true"
                   [text]="true"
                   icon="pi pi-times"
-                  severity="danger"
+                  severity="secondary"
                   type="button"
                 />
               </div>

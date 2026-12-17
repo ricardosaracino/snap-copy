@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ConfirmationService, MessageService } from '@openng/optimus-ui/api';
@@ -9,8 +8,8 @@ import { Message } from '@openng/optimus-ui/message';
 import { ProgressBar } from '@openng/optimus-ui/progressbar';
 import { Toast } from '@openng/optimus-ui/toast';
 import NoSleepApp from 'no-sleep-app';
+import { FileMetadata } from '../file-metadata/file-metadata';
 import { FilePreview } from '../file-preview/file-preview';
-import { FileSizePipe } from '../file-size-pipe';
 import { DownloadConfirmationDialog } from './download-confirmation-dialog/download-confirmation-dialog';
 import { downloadSignal } from './download-signal';
 
@@ -22,10 +21,9 @@ import { downloadSignal } from './download-signal';
     Badge,
     Button,
     Card,
-    DatePipe,
     DownloadConfirmationDialog,
+    FileMetadata,
     FilePreview,
-    FileSizePipe,
     Message,
     ProgressBar,
     Toast,

@@ -246,10 +246,10 @@ describe('Download', () => {
     const rows = element.querySelectorAll('li');
     expect(rows).toHaveLength(2);
     expect(rows[0].textContent).toContain(photo.filename);
-    expect(rows[0].textContent).toContain('16 KB');
+    expect(rows[0].textContent).toMatch(/16 KB\s+·\s+Expires/);
     expectExpiry(photo);
     expect(rows[1].textContent).toContain(report.filename);
-    expect(rows[1].textContent).toContain('0 B');
+    expect(rows[1].textContent).toMatch(/0 B\s+·\s+Expires/);
     expectExpiry(report);
     const image = rows[0].querySelector('img');
     expect(image?.getAttribute('src')).toBe(`/api${photo.thumbnailUrl}`);
@@ -483,7 +483,7 @@ describe('Download', () => {
     );
     const caption = preview.querySelector('figcaption')!;
     expect(caption.textContent).toContain(photo.filename);
-    expect(caption.textContent).toContain('16 KB');
+    expect(caption.textContent).toMatch(/16 KB\s+·\s+Expires/);
     expectExpiry(photo, caption);
     expectBadge(photo.filename, 'Ignored', 'secondary');
     expect(selectionCheckbox(photo.filename).checked).toBe(false);

@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import {
   Component,
   computed,
@@ -12,7 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import { SafeUrl } from '@angular/platform-browser';
-import { FileSizePipe } from '../file-size-pipe';
+import { FileMetadata } from '../file-metadata/file-metadata';
 
 const HOVER_OPEN_DELAY_MS = 100;
 
@@ -33,7 +32,7 @@ const ACTIVE_PREVIEW = new InjectionToken('Active file preview', {
   host: {
     class: 'relative grid size-16 shrink-0 place-items-center rounded-lg bg-surface-800',
   },
-  imports: [DatePipe, FileSizePipe],
+  imports: [FileMetadata],
   selector: 'app-file-preview',
   styleUrl: './file-preview.scss',
   templateUrl: './file-preview.html',
@@ -50,8 +49,6 @@ export class FilePreview {
 
   readonly expiresAt = input<string>();
 
-  readonly lastModified = input<number>();
-
   // A failed preview only affects this thumbnail, and a replacement URL gets a fresh attempt.
   protected readonly thumbnail = linkedSignal(this.src);
 
@@ -62,12 +59,14 @@ export class FilePreview {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   private readonly active = inject(ACTIVE_PREVIEW);
+
   protected readonly panel = computed(() => {
 
     const active = this.active();
 
     return active?.host === this.host ? active : null;
   });
+
   private readonly hoverTimer = signal<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   constructor() {

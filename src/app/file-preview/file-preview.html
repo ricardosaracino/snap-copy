@@ -40,16 +40,7 @@
       />
       <figcaption class="flex shrink-0 flex-col gap-1 px-1 pt-2 pb-1 @sm:px-2 @sm:pt-3 @sm:pb-2">
         <span class="line-clamp-2 font-semibold wrap-anywhere">{{ filename() }}</span>
-        <div class="flex flex-wrap justify-between gap-x-3 text-sm text-muted-color">
-          <span>{{ size() | fileSize }}</span>
-          @if (expiresAt(); as expiry) {
-            <span>
-              Expires <time [attr.datetime]="expiry">{{ expiry | date: 'MMM d, h:mm a' }}</time>
-            </span>
-          } @else if (lastModified() !== undefined) {
-            <span>Modified {{ lastModified() | date: 'mediumDate' }}</span>
-          }
-        </div>
+        <app-file-metadata [expiresAt]="expiresAt()" [size]="size()"/>
       </figcaption>
     </figure>
   </div>
