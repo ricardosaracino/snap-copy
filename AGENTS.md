@@ -160,3 +160,30 @@ inherits indentation from `.editorconfig` and uses Angular CLI defaults.
 
 Reference: [Angular's official AI guidance](https://angular.dev/ai/develop-with-ai). Apply guidance that
 matches the Angular version installed in this repository and the project conventions above.
+
+## Commit Messages
+
+- Never create or amend a Git commit.
+- Leave all changes uncommitted for manual review.
+- Always provide a suggested commit message after completing changes.
+- Start with a concise, descriptive title summarizing the overall changes.
+- Separate the title from the bullet points with a blank line.
+- Format supporting details as bullet points using `-`.
+- Use concise, imperative language (Add, Fix, Update, Remove, Refactor).
+- Use one bullet point per logical change.
+- Group related changes together.
+- Avoid unnecessary implementation details.
+- Include only changes made during the current task.
+- Do not include conventional commit prefixes, emojis, trailing periods, or AI attribution.
+- Provide the entire commit message in a single code block for easy copying.
+
+### Example
+
+```text
+Improve application functionality and simplify the build process
+
+- Add automated build and validation steps
+- Update configuration for development and production environments
+- Simplify existing functionality and remove duplicate logic
+- Update documentation and related instructions
+```
