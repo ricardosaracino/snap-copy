@@ -4,7 +4,11 @@ const { printers } = require('prettier-plugin-curly');
 
 const bodyTypes = ['Program', 'BlockStatement', 'ClassBody', 'TSInterfaceBody'];
 
-const functionTypes = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
+const functionTypes = new Set([
+  'FunctionDeclaration',
+  'FunctionExpression',
+  'ArrowFunctionExpression',
+]);
 
 function isImport(node) {
 
@@ -77,10 +81,14 @@ const printer = {
 
     const inControlFlow = node.type === 'BlockStatement' && !inFunction;
 
-    const padStart = node.type === 'ClassBody' || inFunction ||
-      parent?.type === 'TryStatement' || parent?.type === 'CatchClause';
+    const padStart =
+        node.type === 'ClassBody' ||
+        inFunction ||
+        parent?.type === 'TryStatement' ||
+        parent?.type === 'CatchClause';
 
-    const padEnd = parent?.block === node || (parent?.type === 'CatchClause' && grandparent?.finalizer);
+    const padEnd =
+        parent?.block === node || (parent?.type === 'CatchClause' && grandparent?.finalizer);
 
     // Print the entire child, including its comments, before adding our blank lines.
     function printChild(...args) {
@@ -94,7 +102,7 @@ const printer = {
       const before = path.isFirst
         ? padStart
         : !canGroup(path.previous, path.node, inControlFlow, options.originalText) &&
-        !util.isNextLineEmpty(options.originalText, options.locEnd(path.previous));
+          !util.isNextLineEmpty(options.originalText, options.locEnd(path.previous));
 
       const after = path.isLast && padEnd;
 

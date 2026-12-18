@@ -40,7 +40,7 @@
               "src/favicon.ico",
               "src/icon.png",
               "src/icon.svg",
-              "src/social-preview.png",
+              "src/social-preview.jpg",
               {
                 "glob": "**/*",
                 "input": "public"

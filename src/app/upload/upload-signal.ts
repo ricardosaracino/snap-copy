@@ -193,8 +193,8 @@ export function uploadSignal(uuid: string): UploadSignal {
         transfers: [
           ...(continuing
             ? current.transfers.filter(
-              (transfer) => transfer.status() !== 'failed' || !accepted.has(transfer.file),
-            )
+                  (transfer) => transfer.status() !== 'failed' || !accepted.has(transfer.file),
+              )
             : []),
           ...batch,
         ],

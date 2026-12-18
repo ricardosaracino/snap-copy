@@ -333,12 +333,12 @@ canonical/Open Graph URLs from route data.
 [public/sitemap.xml](public/sitemap.xml), which includes the homepage and privacy policy.
 
 [src/index.html](src/index.html) sets the default metadata, Open Graph and Twitter cards, and
-WebApplication JSON-LD. All three image references point to `https://snapcopy.cc/social-preview.png`,
-a 1200 × 630 PNG. The Twitter card uses `summary_large_image`. If you replace the image, update the
+WebApplication JSON-LD. All three image references point to `https://snapcopy.cc/social-preview.jpg`,
+a 1200 × 630 JPEG. The Twitter card uses `summary_large_image`. If you replace the image, update the
 dimensions and alt text in the metadata to match.
 
 The `assets` list in `angular.json` copies `src/favicon.ico`, `src/icon.png`, `src/icon.svg`,
-and `src/social-preview.png` to the output root, plus the contents of `public/`.
+and `src/social-preview.jpg` to the output root, plus the contents of `public/`.
 The header uses `icon.svg`, and the browser favicon uses `favicon.ico`.
 If you change the public domain, update the HTML metadata, route canonical URL, robots sitemap
 URL, sitemap entries, links in `llms.txt`, and the ARD manifest's publisher domain and resource URL
@@ -600,7 +600,7 @@ server {
     try_files $uri =404;
   }
 
-  location ~ ^/(?:favicon\.ico|icon\.(?:png|svg)|social-preview\.png)$ {
+  location ~ ^/(?:favicon\.ico|icon\.(?:png|svg)|social-preview\.jpg)$ {
     expires -1;
     try_files $uri =404;
   }
@@ -681,7 +681,7 @@ font/image filenames under `/media/`. `expires 1y` sends `Cache-Control: max-age
 produce new filenames. Never overwrite a hashed asset with different content at the same URL.
 Missing matched assets return HTTP 404 without a long cache lifetime or the Angular client shell.
 
-The fixed filenames `favicon.ico`, `icon.png`, `icon.svg`, and `social-preview.png` use
+The fixed filenames `favicon.ico`, `icon.png`, `icon.svg`, and `social-preview.jpg` use
 `expires -1`, which sends `Cache-Control: no-cache`. Browsers can store them but must revalidate
 before reuse, allowing updates at the same URL; an unchanged image can return HTTP 304. HTML keeps
 its separate fresh-response policy so CSP nonces match. Source-map handling and backend API cache
@@ -743,13 +743,13 @@ nginx -t && systemctl reload nginx
 After deployment, check the public responses from a Bash shell:
 
 ```bash
-for path in / /index.html /index.csr.html /privacy-policy /privacy-policy/ /privacy-policy/index.html /download/deployment-check /social-preview.png /api/deployment-check; do
+for path in / /index.html /index.csr.html /privacy-policy /privacy-policy/ /privacy-policy/index.html /download/deployment-check /social-preview.jpg /api/deployment-check; do
   curl --silent --show-error --max-time 30 --dump-header - --output /dev/null "https://snapcopy.cc$path"
 done
 ```
 
 The first seven paths should return HTTP 200 with HTML and `Cache-Control: no-cache`. The preview
-should return HTTP 200 as `image/png` with `Cache-Control: no-cache`, and the API check should return
+should return HTTP 200 as `image/jpeg` with `Cache-Control: no-cache`, and the API check should return
 HTTP 404. Check that all six security headers are present, including on the API error. The sample
 download URL checks the client shell, so you don't need an existing file group.
 
@@ -771,7 +771,7 @@ for asset in "$browser_dir"/*.js "$browser_dir"/*.css "$browser_dir"/media/*; do
     "https://snapcopy.cc/$asset_path"
 done
 
-for path in /favicon.ico /icon.png /icon.svg /social-preview.png /missing-00000000.js /media/missing-00000000.woff2; do
+for path in /favicon.ico /icon.png /icon.svg /social-preview.jpg /missing-00000000.js /media/missing-00000000.woff2; do
   curl --silent --show-error --max-time 30 --dump-header - --output /dev/null "https://snapcopy.cc$path"
 done
 ```
