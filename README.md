@@ -16,8 +16,7 @@ The separate [Snap Copy API](https://github.com/ricardosaracino/snap-copy-api) h
 previews, support email, and cleanup. Its default cleanup window is about an hour.
 
 The footer links to the [Android APK](https://github.com/ricardosaracino/snapcopy-android/tree/main/releases/latest/download)
-and the [Windows x64 installer](https://github.com/ricardosaracino/snapcopy-explorer/tree/main/releases/latest/download).
-The Windows release folder also contains installation instructions and a ZIP with the required runtimes.
+and [Snap Copy for Windows on the Microsoft Store](https://apps.microsoft.com/detail/9n5r51nhg5rn?hl=en-US&gl=CA).
 
 ## Getting started
 

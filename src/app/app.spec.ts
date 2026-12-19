@@ -175,10 +175,12 @@ describe('App', () => {
       'https://www.facebook.com/profile.php?id=100025263383397',
       'https://x.com/ricardosaracino',
       'https://github.com/ricardosaracino/snapcopy-android/raw/refs/heads/main/releases/latest/download/snapcopy.apk',
-      'https://github.com/ricardosaracino/snapcopy-explorer/raw/refs/heads/main/releases/latest/download/SnapCopyExplorer-x64.msix',
+      'https://apps.microsoft.com/detail/9n5r51nhg5rn?hl=en-US&gl=CA',
     ]);
     expect(links[4].getAttribute('aria-label')).toBe('Download for Android (opens in a new tab)');
-    expect(links[5].getAttribute('aria-label')).toBe('Download for Windows (opens in a new tab)');
+    expect(links[5].getAttribute('aria-label')).toBe(
+      'Download for Windows from the Microsoft Store (opens in a new tab)',
+    );
     for (const link of links) {
       expect(link.getAttribute('aria-label')).toContain('opens in a new tab');
       expect(link.target).toBe('_blank');
